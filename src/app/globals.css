@@ -1,0 +1,19 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  background-color: #FAF6EE;
+  color: #132347;
+}
+
+.book-shadow {
+  box-shadow:
+    -10px 14px 30px rgba(12, 23, 48, 0.28),
+    -3px 0 0 #0c1730,
+    -6px 2px 0 #b08a32;
+}
