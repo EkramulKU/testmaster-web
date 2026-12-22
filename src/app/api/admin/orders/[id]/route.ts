@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { isAdminAuthenticated } from "@/lib/auth";
+import { getAdminActor } from "@/lib/auth";
 import { ensureSchema, getSql } from "@/lib/db";
 import { ORDER_STATUS_META } from "@/lib/utils";
 import type { OrderStatus } from "@/lib/types";
@@ -25,16 +25,20 @@ export async function PATCH(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  if (!(await isAdminAuthenticated())) {
+  const actor = await getAdminActor();
+  if (!actor) {
     return NextResponse.json({ error: "অনুমোদিত নয়।" }, { status: 401 });
+  }
+  if (!actor.canManageOrders) {
+    return NextResponse.json({ error: "অর্ডার আপডেটের অনুমতি নেই।" }, { status: 403 });
   }
 
   try {
     await ensureSchema();
     const sql = getSql();
     const { id } = await params;
-    const orderId = Number(id);
-    if (!Number.isInteger(orderId) || orderId <= 0) {
+    const orderId = id.trim();
+    if (!orderId || orderId.length > 200) {
       return NextResponse.json({ error: "অবৈধ অর্ডার আইডি।" }, { status: 400 });
     }
 
@@ -64,51 +68,82 @@ export async function PATCH(
         ? String(body.admin_note).trim()
         : prev.admin_note;
 
-    const updated = await sql`
-      UPDATE orders
-      SET
-        order_status = ${orderStatus},
-        payment_status = ${paymentStatus},
-        courier_name = ${courierName},
-        courier_tracking_no = ${courierTrackingNo},
-        admin_note = ${adminNote},
-        updated_at = NOW()
-      WHERE id = ${orderId}
-      RETURNING *
-    `;
-
-    // Append timeline history if status, payment, courier, or note changed
     const statusChanged = orderStatus !== prev.order_status;
     const paymentChanged = paymentStatus !== prev.payment_status;
     const courierChanged =
       courierTrackingNo && courierTrackingNo !== prev.courier_tracking_no;
 
-    if (statusChanged || paymentChanged || courierChanged || body.timeline_note) {
-      const notes: string[] = [];
-      if (body.timeline_note) {
-        notes.push(String(body.timeline_note).trim());
-      } else {
-        if (statusChanged) {
-          notes.push(
-            `অর্ডারের অবস্থা পরিবর্তন করা হয়েছে: ${ORDER_STATUS_META[orderStatus].label}`
-          );
-        }
-        if (paymentChanged && paymentStatus === "verified") {
-          notes.push("পেমেন্ট সফলভাবে যাচাই করা হয়েছে।");
-        }
-        if (courierChanged) {
-          notes.push(
-            `কুরিয়ার: ${courierName || "কুরিয়ার"} • ট্র্যাকিং নং: ${courierTrackingNo}`
-          );
-        }
+    const notes: string[] = [];
+    const timelineNote = String(body.timeline_note || "").trim();
+    if (timelineNote) {
+      notes.push(timelineNote);
+    } else {
+      if (statusChanged) {
+        notes.push(
+          `অর্ডারের অবস্থা পরিবর্তন করা হয়েছে: ${ORDER_STATUS_META[orderStatus].label}`
+        );
       }
-      if (notes.length > 0) {
-        await sql`
-          INSERT INTO order_status_history (order_id, status, note)
-          VALUES (${orderId}, ${orderStatus}, ${notes.join(" | ")})
-        `;
+      if (paymentChanged && paymentStatus === "verified") {
+        notes.push("পেমেন্ট সফলভাবে যাচাই করা হয়েছে।");
+      }
+      if (courierChanged) {
+        notes.push(
+          `কুরিয়ার: ${courierName || "কুরিয়ার"} • ট্র্যাকিং নং: ${courierTrackingNo}`
+        );
       }
     }
+
+    const updated = await sql`
+      WITH changed_order AS (
+        UPDATE orders
+        SET
+          order_status = ${orderStatus},
+          status = ${orderStatus === "packed" ? "confirmed" : orderStatus},
+          payment_status = ${paymentStatus},
+          courier_name = ${courierName},
+          courier_tracking_no = ${courierTrackingNo},
+          admin_note = ${adminNote},
+          updated_at = NOW()
+        WHERE id = ${orderId}
+        RETURNING *
+      ),
+      history_entry AS (
+        INSERT INTO order_status_history (order_id, status, note)
+        SELECT id, ${orderStatus}, ${notes.join(" | ")}
+        FROM changed_order
+        WHERE ${notes.length > 0}
+        RETURNING order_id
+      ),
+      activity_entry AS (
+        INSERT INTO admin_activity (
+          actor_id, actor_username, actor_role, action, entity_type, entity_id, details
+        )
+        SELECT
+          ${actor.id}, ${actor.username}, ${actor.role}, 'order_updated',
+          'order', changed_order.id,
+          jsonb_build_object(
+            'tracking_code', changed_order.tracking_code,
+            'before', jsonb_build_object(
+              'order_status', CAST(${prev.order_status} AS TEXT),
+              'payment_status', CAST(${prev.payment_status} AS TEXT),
+              'courier_name', CAST(${prev.courier_name} AS TEXT),
+              'courier_tracking_no', CAST(${prev.courier_tracking_no} AS TEXT),
+              'admin_note', CAST(${prev.admin_note} AS TEXT)
+            ),
+            'after', jsonb_build_object(
+              'order_status', changed_order.order_status,
+              'payment_status', changed_order.payment_status,
+              'courier_name', changed_order.courier_name,
+              'courier_tracking_no', changed_order.courier_tracking_no,
+              'admin_note', changed_order.admin_note,
+              'timeline_note', CAST(${timelineNote} AS TEXT)
+            )
+          )
+        FROM changed_order
+        RETURNING id
+      )
+      SELECT * FROM changed_order
+    `;
 
     return NextResponse.json({ order: updated[0] });
   } catch (err) {
@@ -124,7 +159,8 @@ export async function DELETE(
   _req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  if (!(await isAdminAuthenticated())) {
+  const actor = await getAdminActor();
+  if (!actor || actor.role !== "superadmin") {
     return NextResponse.json({ error: "অনুমোদিত নয়।" }, { status: 401 });
   }
 
@@ -132,8 +168,8 @@ export async function DELETE(
     await ensureSchema();
     const sql = getSql();
     const { id } = await params;
-    const orderId = Number(id);
-    if (!Number.isInteger(orderId) || orderId <= 0) {
+    const orderId = id.trim();
+    if (!orderId || orderId.length > 200) {
       return NextResponse.json({ error: "অবৈধ অর্ডার আইডি।" }, { status: 400 });
     }
 

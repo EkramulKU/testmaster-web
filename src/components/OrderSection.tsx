@@ -61,6 +61,7 @@ export default function OrderSection({ settings }: { settings: BookSettings }) {
   const [copiedCode, setCopiedCode] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
+  const [duplicateOrderCode, setDuplicateOrderCode] = useState<string | null>(null);
   const [createdOrder, setCreatedOrder] = useState<{
     tracking_code: string;
     total_amount: number;
@@ -92,6 +93,7 @@ export default function OrderSection({ settings }: { settings: BookSettings }) {
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError("");
+    setDuplicateOrderCode(null);
     setSubmitting(true);
 
     try {
@@ -114,7 +116,9 @@ export default function OrderSection({ settings }: { settings: BookSettings }) {
       const data = await res.json();
       if (!res.ok) {
         setError(data.error || "অর্ডার সম্পন্ন করা যায়নি।");
+        setDuplicateOrderCode(data.tracking_code || null);
       } else {
+        setDuplicateOrderCode(null);
         setCreatedOrder({
           tracking_code: data.tracking_code,
           total_amount: data.order.total_amount,
@@ -520,6 +524,14 @@ export default function OrderSection({ settings }: { settings: BookSettings }) {
               {error && (
                 <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-red-700 text-xs font-medium">
                   {error}
+                  {duplicateOrderCode && (
+                    <Link
+                      href={`/track?code=${encodeURIComponent(duplicateOrderCode)}`}
+                      className="ml-1 font-bold underline"
+                    >
+                      আগের অর্ডার ট্র্যাক করুন ({duplicateOrderCode})
+                    </Link>
+                  )}
                 </div>
               )}
 

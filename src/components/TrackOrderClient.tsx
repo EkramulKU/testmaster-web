@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useSearchParams } from "next/navigation";
 import {
   CheckCircle2,
@@ -32,8 +32,8 @@ export default function TrackOrderClient() {
   const searchParams = useSearchParams();
   const initialCode = searchParams.get("code") || "";
 
-  const [queryType, setQueryType] = useState<"code" | "phone">("code");
-  const [inputVal, setInputVal] = useState(initialCode);
+  const [code, setCode] = useState(initialCode);
+  const [phone, setPhone] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [result, setResult] = useState<{
@@ -55,16 +55,19 @@ export default function TrackOrderClient() {
     history: OrderHistoryItem[];
   } | null>(null);
 
-  async function lookupOrder(val: string, mode: "code" | "phone") {
-    if (!val.trim()) return;
+  async function lookupOrder(trackingCode: string, orderPhone: string) {
+    if (!trackingCode.trim() || !orderPhone.trim()) {
+      setError("ট্র্যাকিং কোড এবং অর্ডারের মোবাইল নম্বর—দুটিই লিখুন।");
+      return;
+    }
     setLoading(true);
     setError("");
     try {
-      const param =
-        mode === "code"
-          ? `code=${encodeURIComponent(val.trim())}`
-          : `phone=${encodeURIComponent(val.trim())}`;
-      const res = await fetch(`/api/orders/track?${param}`);
+      const params = new URLSearchParams({
+        code: trackingCode.trim(),
+        phone: orderPhone.trim(),
+      });
+      const res = await fetch(`/api/orders/track?${params.toString()}`);
       const data = await res.json();
       if (!res.ok) {
         setResult(null);
@@ -79,15 +82,9 @@ export default function TrackOrderClient() {
     }
   }
 
-  useEffect(() => {
-    if (initialCode) {
-      lookupOrder(initialCode, "code");
-    }
-  }, [initialCode]);
-
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    lookupOrder(inputVal, queryType);
+    void lookupOrder(code, phone);
   }
 
   const activeStep = result
@@ -104,8 +101,7 @@ export default function TrackOrderClient() {
           আপনার অর্ডার ট্র্যাক করুন
         </h1>
         <p className="text-slate-600 text-sm sm:text-base mt-2">
-          অর্ডার করার পর প্রাপ্ত ট্র্যাকিং কোড অথবা আপনার মোবাইল নম্বর দিয়ে
-          বর্তমান অবস্থা দেখুন।
+          অর্ডারের নিরাপত্তার জন্য ট্র্যাকিং কোড এবং অর্ডারে দেওয়া মোবাইল নম্বর—দুটিই প্রয়োজন।
         </p>
       </div>
 
@@ -113,50 +109,25 @@ export default function TrackOrderClient() {
         onSubmit={handleSubmit}
         className="bg-white rounded-2xl border border-gold/30 p-5 sm:p-6 shadow-md space-y-4"
       >
-        <div className="flex gap-2">
-          <button
-            type="button"
-            onClick={() => {
-              setQueryType("code");
-              setInputVal("");
-            }}
-            className={`flex-1 py-2 rounded-lg text-sm font-semibold border transition ${
-              queryType === "code"
-                ? "bg-navy text-white border-navy"
-                : "bg-cream text-navy border-gold/30"
-            }`}
-          >
-            ট্র্যাকিং কোড দিয়ে
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setQueryType("phone");
-              setInputVal("");
-            }}
-            className={`flex-1 py-2 rounded-lg text-sm font-semibold border transition ${
-              queryType === "phone"
-                ? "bg-navy text-white border-navy"
-                : "bg-cream text-navy border-gold/30"
-            }`}
-          >
-            মোবাইল নম্বর দিয়ে
-          </button>
-        </div>
-
-        <div className="flex flex-col sm:flex-row gap-3">
+        <div className="grid gap-3 sm:grid-cols-2">
           <input
             type="text"
             required
-            value={inputVal}
-            onChange={(e) => setInputVal(e.target.value)}
-            placeholder={
-              queryType === "code"
-                ? "ট্র্যাকিং কোড লিখুন (যেমন: TM-482910)"
-                : "মোবাইল নম্বর লিখুন (যেমন: 017XXXXXXXX)"
-            }
+            value={code}
+            onChange={(e) => setCode(e.target.value)}
+            placeholder="ট্র্যাকিং কোড (TM-...)"
             className="flex-1 px-4 py-3 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-gold"
           />
+          <input
+            type="tel"
+            required
+            value={phone}
+            onChange={(e) => setPhone(e.target.value)}
+            placeholder="অর্ডারের মোবাইল নম্বর"
+            className="flex-1 px-4 py-3 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-gold"
+          />
+        </div>
+        <div className="flex justify-end">
           <button
             type="submit"
             disabled={loading}

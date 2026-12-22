@@ -1,11 +1,18 @@
 import { NextRequest, NextResponse } from "next/server";
-import { isAdminAuthenticated } from "@/lib/auth";
+import { getAdminActor } from "@/lib/auth";
 import { ensureSchema, getSql } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
 
+function nonNegativeInteger(value: unknown, fallback: number): number {
+  if (value === "" || value === null || value === undefined) return fallback;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? Math.max(0, Math.trunc(parsed)) : fallback;
+}
+
 export async function PUT(req: NextRequest) {
-  if (!(await isAdminAuthenticated())) {
+  const actor = await getAdminActor();
+  if (!actor || actor.role !== "superadmin") {
     return NextResponse.json({ error: "অনুমোদিত নয়।" }, { status: 401 });
   }
 
@@ -31,11 +38,11 @@ export async function PUT(req: NextRequest) {
         publisher_name = ${String(b.publisher_name || "Test Master").trim()},
         publisher_address = ${String(b.publisher_address || "").trim()},
         edition = ${String(b.edition || "").trim()},
-        total_pages = ${Math.max(1, Number(b.total_pages) || 576)},
-        regular_price = ${Math.max(0, Number(b.regular_price) || 800)},
-        sale_price = ${Math.max(0, Number(b.sale_price) || 680)},
-        delivery_inside_dhaka = ${Math.max(0, Number(b.delivery_inside_dhaka) || 60)},
-        delivery_outside_dhaka = ${Math.max(0, Number(b.delivery_outside_dhaka) || 120)},
+        total_pages = ${Math.max(1, nonNegativeInteger(b.total_pages, 576))},
+        regular_price = ${nonNegativeInteger(b.regular_price, 800)},
+        sale_price = ${nonNegativeInteger(b.sale_price, 680)},
+        delivery_inside_dhaka = ${nonNegativeInteger(b.delivery_inside_dhaka, 60)},
+        delivery_outside_dhaka = ${nonNegativeInteger(b.delivery_outside_dhaka, 120)},
         bkash_number = ${String(b.bkash_number || "").trim()},
         bkash_account_type = ${String(b.bkash_account_type || "Personal (Send Money)").trim()},
         bkash_instructions = ${String(b.bkash_instructions || "").trim()},
@@ -47,6 +54,7 @@ export async function PUT(req: NextRequest) {
         description = ${String(b.description || "").trim()},
         cover_image_url = ${String(b.cover_image_url || "/samples/cover-title.jpg").trim()},
         stock_status = ${stockStatus},
+        sample_pdf_download_enabled = ${b.sample_pdf_download_enabled === true},
         updated_at = NOW()
       WHERE id = 1
       RETURNING *

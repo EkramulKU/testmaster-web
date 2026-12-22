@@ -24,19 +24,22 @@ export default function Navbar({ publisherName }: { publisherName: string }) {
           </div>
         </Link>
 
-        <nav className="hidden md:flex items-center gap-6 text-sm font-medium">
-          <a href="/#overview" className="hover:text-gold-light transition">
+        <nav className="hidden md:flex items-center gap-3 lg:gap-4 text-sm font-medium">
+          <Link href="/book" className="hover:text-gold-light transition">
             বই পরিচিতি
-          </a>
-          <a href="/#contents" className="hover:text-gold-light transition">
+          </Link>
+          <Link href="/contents" className="hover:text-gold-light transition">
             সূচিপত্র
-          </a>
-          <a href="/#samples" className="hover:text-gold-light transition">
-            নমুনা পৃষ্ঠা
-          </a>
-          <a href="/#videos" className="hover:text-gold-light transition">
+          </Link>
+          <Link href="/samples" className="hover:text-gold-light transition">
+            নমুনা
+          </Link>
+          <Link href="/videos" className="hover:text-gold-light transition">
             ভিডিও
-          </a>
+          </Link>
+          <Link href="/team" className="hover:text-gold-light transition">
+            লেখক
+          </Link>
           <Link
             href="/track"
             className="inline-flex items-center gap-1.5 hover:text-gold-light transition"
@@ -44,12 +47,12 @@ export default function Navbar({ publisherName }: { publisherName: string }) {
             <PackageSearch className="w-4 h-4" />
             অর্ডার ট্র্যাক
           </Link>
-          <a
-            href="/#order"
+          <Link
+            href="/order"
             className="bg-gold hover:bg-gold-light text-navy-dark font-semibold px-4 py-2 rounded-lg transition shadow"
           >
             অর্ডার করুন
-          </a>
+          </Link>
           <Link
             href="/admin"
             title="অ্যাডমিন প্যানেল"
@@ -71,34 +74,41 @@ export default function Navbar({ publisherName }: { publisherName: string }) {
 
       {open && (
         <div className="md:hidden bg-navy-dark border-t border-gold/20 px-4 py-4 space-y-3 text-sm">
-          <a
-            href="/#overview"
+          <Link
+            href="/book"
             onClick={() => setOpen(false)}
             className="block py-1.5 hover:text-gold-light"
           >
             বই পরিচিতি
-          </a>
-          <a
-            href="/#contents"
+          </Link>
+          <Link
+            href="/contents"
             onClick={() => setOpen(false)}
             className="block py-1.5 hover:text-gold-light"
           >
             সূচিপত্র
-          </a>
-          <a
-            href="/#samples"
+          </Link>
+          <Link
+            href="/samples"
             onClick={() => setOpen(false)}
             className="block py-1.5 hover:text-gold-light"
           >
             নমুনা পৃষ্ঠা
-          </a>
-          <a
-            href="/#videos"
+          </Link>
+          <Link
+            href="/videos"
             onClick={() => setOpen(false)}
             className="block py-1.5 hover:text-gold-light"
           >
             ভিডিও
-          </a>
+          </Link>
+          <Link
+            href="/team"
+            onClick={() => setOpen(false)}
+            className="block py-1.5 hover:text-gold-light"
+          >
+            লেখক ও গবেষক
+          </Link>
           <Link
             href="/track"
             onClick={() => setOpen(false)}
@@ -107,13 +117,13 @@ export default function Navbar({ publisherName }: { publisherName: string }) {
             অর্ডার ট্র্যাক করুন
           </Link>
           <div className="pt-2 flex items-center gap-3">
-            <a
-              href="/#order"
+            <Link
+              href="/order"
               onClick={() => setOpen(false)}
               className="flex-1 text-center bg-gold text-navy-dark font-semibold px-4 py-2.5 rounded-lg"
             >
               এখনই অর্ডার করুন
-            </a>
+            </Link>
             <Link
               href="/admin"
               onClick={() => setOpen(false)}

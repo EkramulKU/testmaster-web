@@ -1,6 +1,7 @@
+import { randomBytes, randomUUID } from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { ensureSchema, getSql } from "@/lib/db";
-import { generateTrackingCode, normalizePhone } from "@/lib/utils";
+import { normalizePhone } from "@/lib/utils";
 import type { BookSettings } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -87,43 +88,68 @@ export async function POST(req: NextRequest) {
     const paymentStatus =
       paymentMethod === "bkash" ? "pending_verification" : "unpaid";
 
-    // Ensure unique tracking code
-    let trackingCode = generateTrackingCode();
-    for (let attempt = 0; attempt < 5; attempt++) {
-      const exists = await sql`
-        SELECT id FROM orders WHERE tracking_code = ${trackingCode}
-      `;
-      if (exists.length === 0) break;
-      trackingCode = generateTrackingCode();
-    }
-
-    const inserted = await sql`
-      INSERT INTO orders (
-        tracking_code, customer_name, phone, email, district, delivery_zone,
-        address, quantity, unit_price, delivery_charge, total_amount,
-        payment_method, bkash_sender_number, bkash_trx_id, payment_status, order_status
-      ) VALUES (
-        ${trackingCode}, ${customerName}, ${phone}, ${email}, ${district}, ${deliveryZone},
-        ${address}, ${quantity}, ${unitPrice}, ${deliveryCharge}, ${totalAmount},
-        ${paymentMethod},
-        ${paymentMethod === "bkash" ? bkashSenderNumber : ""},
-        ${paymentMethod === "bkash" ? bkashTrxId : ""},
-        ${paymentStatus}, 'pending'
-      )
-      RETURNING *
-    `;
-
-    const order = inserted[0];
+    const trackingCode = `TM-${randomBytes(10).toString("hex").toUpperCase()}`;
+    const orderId = randomUUID();
     const initialNote =
       paymentMethod === "bkash"
         ? `অর্ডার গৃহীত হয়েছে। বিকাশ পেমেন্ট (${bkashTrxId}) যাচাইয়ের অপেক্ষায় রয়েছে।`
         : "ক্যাশ অন ডেলিভারি অর্ডার গৃহীত হয়েছে। অ্যাডমিন কনফার্মেশনের অপেক্ষায় রয়েছে।";
 
-    await sql`
-      INSERT INTO order_status_history (order_id, status, note)
-      VALUES (${order.id}, 'pending', ${initialNote})
+    const inserted = await sql`
+      WITH claimed_transaction AS (
+        INSERT INTO bkash_transaction_claims (transaction_id)
+        SELECT ${bkashTrxId}
+        WHERE ${paymentMethod} = 'bkash'
+        ON CONFLICT (transaction_id) DO NOTHING
+        RETURNING transaction_id
+      ),
+      created_order AS (
+        INSERT INTO orders (
+          id, tracking_code, order_number, customer_name, phone, email, district, delivery_zone,
+          address, quantity, unit_price, delivery_charge, total_amount,
+          payment_method, bkash_sender_number, bkash_trx_id, payment_status, order_status,
+          status, total, delivery_fee, transaction_id, book_title, edition_label
+        )
+        SELECT
+          ${orderId}, ${trackingCode}, ${trackingCode}, ${customerName}, ${phone}, ${email}, ${district}, ${deliveryZone},
+          ${address}, ${quantity}, ${unitPrice}, ${deliveryCharge}, ${totalAmount},
+          ${paymentMethod},
+          ${paymentMethod === "bkash" ? bkashSenderNumber : ""},
+          ${paymentMethod === "bkash" ? bkashTrxId : ""},
+          ${paymentStatus}, 'pending', 'pending', ${totalAmount}, ${deliveryCharge},
+          ${paymentMethod === "bkash" ? bkashTrxId : ""},
+          ${settings.title}, ${settings.edition}
+        WHERE ${paymentMethod} = 'cod'
+          OR EXISTS (SELECT 1 FROM claimed_transaction)
+        RETURNING *
+      ),
+      created_history AS (
+        INSERT INTO order_status_history (order_id, status, note)
+        SELECT id, 'pending', ${initialNote}
+        FROM created_order
+        RETURNING order_id
+      )
+      SELECT * FROM created_order
     `;
 
+    if (inserted.length === 0) {
+      const previousOrder = await sql`
+        SELECT tracking_code FROM orders
+        WHERE phone = ${phone} AND UPPER(bkash_trx_id) = ${bkashTrxId}
+        LIMIT 1
+      `;
+      return NextResponse.json(
+        previousOrder.length > 0
+          ? {
+              error: "এই মোবাইল নম্বর ও TrxID দিয়ে অর্ডার আগেই করা হয়েছে।",
+              tracking_code: previousOrder[0].tracking_code,
+            }
+          : { error: "এই bKash TrxID দিয়ে আগেই একটি অর্ডার করা হয়েছে।" },
+        { status: 409 }
+      );
+    }
+
+    const order = inserted[0];
     return NextResponse.json(
       {
         tracking_code: order.tracking_code,

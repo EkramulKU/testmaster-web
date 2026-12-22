@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { useRouter } from "next/navigation";
 import {
   BookOpen,
@@ -9,16 +10,18 @@ import {
   Eye,
   EyeOff,
   ExternalLink,
-  Image as ImageIcon,
+  FileText,
   Loader2,
   LogOut,
   Package,
+  Pencil,
   Plus,
   RefreshCw,
   Save,
   Search,
   Settings,
   Trash2,
+  Users,
   Video,
 } from "lucide-react";
 import type {
@@ -26,7 +29,11 @@ import type {
   Order,
   OrderStatus,
   PaymentStatus,
-  SamplePage,
+  AdminActivity,
+  AdminActor,
+  PublicationPerson,
+  SamplePdf,
+  SubadminAccount,
   VideoItem,
 } from "@/lib/types";
 import {
@@ -47,7 +54,14 @@ interface DashboardStats {
   totalBooksSold: number;
 }
 
-type TabKey = "orders" | "settings" | "samples" | "videos";
+type TabKey =
+  | "orders"
+  | "settings"
+  | "samples"
+  | "people"
+  | "videos"
+  | "subadmins"
+  | "activity";
 
 export default function AdminDashboard() {
   const router = useRouter();
@@ -56,10 +70,24 @@ export default function AdminDashboard() {
   const [toast, setToast] = useState("");
 
   const [stats, setStats] = useState<DashboardStats | null>(null);
+  const [actor, setActor] = useState<AdminActor | null>(null);
   const [settings, setSettings] = useState<BookSettings | null>(null);
   const [orders, setOrders] = useState<Order[]>([]);
-  const [samples, setSamples] = useState<SamplePage[]>([]);
+  const [ordersTotal, setOrdersTotal] = useState(0);
+  const [orderPage, setOrderPage] = useState(1);
+  const [samples, setSamples] = useState<SamplePdf[]>([]);
+  const [people, setPeople] = useState<PublicationPerson[]>([]);
   const [videos, setVideos] = useState<VideoItem[]>([]);
+  const [subadmins, setSubadmins] = useState<SubadminAccount[]>([]);
+  const [activity, setActivity] = useState<AdminActivity[]>([]);
+  const [activityPage, setActivityPage] = useState(1);
+  const [activityTotal, setActivityTotal] = useState(0);
+  const [newSubadmin, setNewSubadmin] = useState({
+    username: "",
+    password: "",
+    can_add_videos: false,
+    can_add_samples: false,
+  });
 
   // Order filters & selected order modal
   const [search, setSearch] = useState("");
@@ -72,9 +100,29 @@ export default function AdminDashboard() {
   const [newSample, setNewSample] = useState({
     title: "",
     caption: "",
-    image_url: "",
-    sort_order: 10,
+    sort_order: 1,
   });
+  const [sampleFile, setSampleFile] = useState<File | null>(null);
+  const [newPerson, setNewPerson] = useState({
+    person_type: "author" as PublicationPerson["person_type"],
+    full_name: "",
+    role: "",
+    bio: "",
+    image_url: "",
+    sort_order: 1,
+  });
+  const [newPersonImage, setNewPersonImage] = useState<File | null>(null);
+  const [editingPerson, setEditingPerson] =
+    useState<PublicationPerson | null>(null);
+  const [personEditDraft, setPersonEditDraft] = useState({
+    person_type: "author" as PublicationPerson["person_type"],
+    full_name: "",
+    role: "",
+    bio: "",
+    image_url: "",
+    sort_order: 0,
+  });
+  const [personEditImage, setPersonEditImage] = useState<File | null>(null);
   const [newVideo, setNewVideo] = useState({
     title: "",
     description: "",
@@ -90,16 +138,25 @@ export default function AdminDashboard() {
   async function loadData() {
     setLoading(true);
     try {
-      const res = await fetch("/api/admin/dashboard");
+      const params = new URLSearchParams({
+        page: String(orderPage),
+        search,
+        status: statusFilter,
+      });
+      const res = await fetch(`/api/admin/dashboard?${params.toString()}`);
       if (res.status === 401) {
         router.push("/admin/login");
         return;
       }
+      if (!res.ok) throw new Error("Dashboard request failed.");
       const data = await res.json();
+      setActor(data.actor);
       setStats(data.stats);
       setSettings(data.settings);
       setOrders(data.orders || []);
+      setOrdersTotal(Number(data.ordersTotal || 0));
       setSamples(data.samples || []);
+      setPeople(data.people || []);
       setVideos(data.videos || []);
     } catch {
       showToast("তথ্য লোড করতে সমস্যা হয়েছে।");
@@ -109,9 +166,35 @@ export default function AdminDashboard() {
   }
 
   useEffect(() => {
-    loadData();
+    const timer = window.setTimeout(() => {
+      void loadData();
+    }, 250);
+    return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [search, statusFilter, orderPage]);
+
+  useEffect(() => {
+    if (actor?.role !== "superadmin") return;
+    if (tab === "subadmins") {
+      void fetch("/api/admin/subadmins")
+        .then(async (res) => {
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error || "লোড করা যায়নি");
+          setSubadmins(data.users || []);
+        })
+        .catch(() => showToast("সাব-অ্যাডমিন তালিকা লোড করা যায়নি।"));
+    }
+    if (tab === "activity") {
+      void fetch(`/api/admin/activity?page=${activityPage}`)
+        .then(async (res) => {
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error || "লোড করা যায়নি");
+          setActivity(data.events || []);
+          setActivityTotal(Number(data.total || 0));
+        })
+        .catch(() => showToast("অ্যাক্টিভিটি লগ লোড করা যায়নি।"));
+    }
+  }, [actor?.role, tab, activityPage]);
 
   async function handleLogout() {
     await fetch("/api/admin/logout", { method: "POST" });
@@ -149,7 +232,7 @@ export default function AdminDashboard() {
     }
   }
 
-  async function deleteOrder(id: number) {
+  async function deleteOrder(id: string) {
     if (!confirm("আপনি কি নিশ্চিতভাবে এই অর্ডারটি মুছতে চান?")) return;
     const res = await fetch(`/api/admin/orders/${id}`, { method: "DELETE" });
     if (res.ok) {
@@ -179,38 +262,162 @@ export default function AdminDashboard() {
     }
   }
 
-  async function addSample(e: React.FormEvent) {
+  async function addSample(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (!sampleFile) {
+      showToast("একটি PDF ফাইল নির্বাচন করুন।");
+      return;
+    }
     setSaving(true);
     try {
+      const form = e.currentTarget;
+      const formData = new FormData();
+      formData.set("title", newSample.title);
+      formData.set("caption", newSample.caption);
+      formData.set("sort_order", String(newSample.sort_order));
+      formData.set("file", sampleFile);
       const res = await fetch("/api/admin/samples", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(newSample),
+        body: formData,
       });
       if (res.ok) {
-        setNewSample({ title: "", caption: "", image_url: "", sort_order: samples.length + 1 });
-        showToast("নতুন নমুনা পৃষ্ঠা যুক্ত হয়েছে।");
+        form.reset();
+        setNewSample({ title: "", caption: "", sort_order: samples.length + 1 });
+        setSampleFile(null);
+        showToast("নতুন নমুনা PDF যুক্ত হয়েছে।");
         await loadData();
+      } else {
+        const data = await res.json();
+        showToast(data.error || "PDF যোগ করা যায়নি।");
       }
     } finally {
       setSaving(false);
     }
   }
 
-  async function toggleSample(sample: SamplePage) {
-    await fetch(`/api/admin/samples/${sample.id}`, {
+  async function toggleSample(sample: SamplePdf) {
+    const res = await fetch(`/api/admin/samples/${sample.id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ is_active: !sample.is_active }),
     });
+    if (!res.ok) {
+      showToast("PDF-এর অবস্থা আপডেট করা যায়নি।");
+      return;
+    }
     await loadData();
   }
 
   async function deleteSample(id: number) {
     if (!confirm("এই নমুনা পৃষ্ঠাটি মুছতে চান?")) return;
-    await fetch(`/api/admin/samples/${id}`, { method: "DELETE" });
+    const res = await fetch(`/api/admin/samples/${id}`, { method: "DELETE" });
+    if (!res.ok) {
+      showToast("নমুনা PDF মুছতে সমস্যা হয়েছে।");
+      return;
+    }
     showToast("নমুনা পৃষ্ঠা মুছে ফেলা হয়েছে।");
+    await loadData();
+  }
+
+  async function addPerson(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setSaving(true);
+    try {
+      const form = e.currentTarget;
+      const formData = new FormData();
+      Object.entries(newPerson).forEach(([key, value]) => {
+        formData.set(key, String(value));
+      });
+      if (newPersonImage) formData.set("image_file", newPersonImage);
+      const res = await fetch("/api/admin/people", {
+        method: "POST",
+        body: formData,
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showToast(data.error || "পরিচিতি যোগ করা যায়নি।");
+        return;
+      }
+      form.reset();
+      setNewPerson({
+        person_type: "author",
+        full_name: "",
+        role: "",
+        bio: "",
+        image_url: "",
+        sort_order: people.length + 1,
+      });
+      setNewPersonImage(null);
+      showToast("নতুন পরিচিতি যোগ হয়েছে।");
+      await loadData();
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function togglePerson(person: PublicationPerson) {
+    const res = await fetch(`/api/admin/people/${person.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ is_active: !person.is_active }),
+    });
+    if (!res.ok) {
+      showToast("পরিচিতির অবস্থা আপডেট করা যায়নি।");
+      return;
+    }
+
+    await loadData();
+  }
+
+  function startEditingPerson(person: PublicationPerson) {
+    setEditingPerson(person);
+    setPersonEditDraft({
+      person_type: person.person_type,
+      full_name: person.full_name,
+      role: person.role,
+      bio: person.bio,
+      image_url: person.image_url,
+      sort_order: person.sort_order,
+    });
+    setPersonEditImage(null);
+  }
+
+  async function savePersonEdit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!editingPerson) return;
+    setSaving(true);
+    try {
+      const formData = new FormData();
+      Object.entries(personEditDraft).forEach(([key, value]) => {
+        formData.set(key, String(value));
+      });
+      if (personEditImage) formData.set("image_file", personEditImage);
+      const res = await fetch(`/api/admin/people/${editingPerson.id}`, {
+        method: "PATCH",
+        body: formData,
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showToast(data.error || "পরিচিতি আপডেট করা যায়নি।");
+        return;
+      }
+      setEditingPerson(null);
+      setPersonEditImage(null);
+      showToast("পরিচিতির তথ্য আপডেট হয়েছে।");
+      await loadData();
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function deletePerson(id: number) {
+    if (!confirm("এই পরিচিতিটি মুছতে চান?")) return;
+    const res = await fetch(`/api/admin/people/${id}`, { method: "DELETE" });
+    if (!res.ok) {
+      showToast("পরিচিতি মুছতে সমস্যা হয়েছে।");
+      return;
+    }
+    showToast("পরিচিতি মুছে ফেলা হয়েছে।");
     await loadData();
   }
 
@@ -242,27 +449,90 @@ export default function AdminDashboard() {
     await loadData();
   }
 
-  async function deleteVideo(id: number) {
+  async function deleteVideo(id: string) {
     if (!confirm("এই ভিডিওটি মুছতে চান?")) return;
     await fetch(`/api/admin/videos/${id}`, { method: "DELETE" });
     showToast("ভিডিও মুছে ফেলা হয়েছে।");
     await loadData();
   }
 
-  const filteredOrders = orders.filter((o) => {
-    const matchesStatus =
-      statusFilter === "all" || o.order_status === statusFilter;
-    const q = search.trim().toLowerCase();
-    const matchesSearch =
-      !q ||
-      o.tracking_code.toLowerCase().includes(q) ||
-      o.customer_name.toLowerCase().includes(q) ||
-      o.phone.toLowerCase().includes(q) ||
-      o.bkash_trx_id.toLowerCase().includes(q);
-    return matchesStatus && matchesSearch;
-  });
+  async function createSubadmin(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setSaving(true);
+    try {
+      const res = await fetch("/api/admin/subadmins", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(newSubadmin),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showToast(data.error || "সাব-অ্যাডমিন তৈরি করা যায়নি।");
+        return;
+      }
+      setNewSubadmin({
+        username: "",
+        password: "",
+        can_add_videos: false,
+        can_add_samples: false,
+      });
+      showToast("সাব-অ্যাডমিন তৈরি হয়েছে।");
+      const response = await fetch("/api/admin/subadmins");
+      const refreshed = await response.json();
+      if (response.ok) setSubadmins(refreshed.users || []);
+    } finally {
+      setSaving(false);
+    }
+  }
 
-  if (loading && !settings) {
+  async function updateSubadmin(user: SubadminAccount, patch: Partial<SubadminAccount>) {
+    const res = await fetch(`/api/admin/subadmins/${user.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        can_add_videos: patch.can_add_videos ?? user.can_add_videos,
+        can_add_samples: patch.can_add_samples ?? user.can_add_samples,
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      showToast(data.error || "সাব-অ্যাডমিনের অনুমতি আপডেট করা যায়নি।");
+      return;
+    }
+    setSubadmins((current) =>
+      current.map((item) => (item.id === user.id ? data.user : item))
+    );
+    showToast("অনুমতি আপডেট হয়েছে।");
+  }
+
+  async function deactivateSubadmin(user: SubadminAccount) {
+    if (!confirm(`${user.username} অ্যাকাউন্টটি নিষ্ক্রিয় করবেন?`)) return;
+    const res = await fetch(`/api/admin/subadmins/${user.id}`, { method: "DELETE" });
+    const data = await res.json();
+    if (!res.ok) {
+      showToast(data.error || "অ্যাকাউন্ট নিষ্ক্রিয় করা যায়নি।");
+      return;
+    }
+    setSubadmins((current) =>
+      current.map((item) =>
+        item.id === user.id ? { ...item, is_active: false } : item
+      )
+    );
+    showToast("সাব-অ্যাডমিন অ্যাকাউন্ট নিষ্ক্রিয় হয়েছে।");
+  }
+
+  const filteredOrders = orders;
+  const tabs = [
+    { key: "orders" as TabKey, label: "অর্ডারসমূহ", icon: Package, visible: true },
+    { key: "settings" as TabKey, label: "বই ও বিকাশ সেটিংস", icon: Settings, visible: actor?.role === "superadmin" },
+    { key: "samples" as TabKey, label: "নমুনা PDF", icon: FileText, visible: actor?.role === "superadmin" || actor?.canAddSamples === true },
+    { key: "people" as TabKey, label: "লেখক ও গবেষক", icon: Users, visible: actor?.role === "superadmin" },
+    { key: "videos" as TabKey, label: "ভিডিও গ্যালারি", icon: Video, visible: actor?.role === "superadmin" || actor?.canAddVideos === true },
+    { key: "subadmins" as TabKey, label: "সাব-অ্যাডমিন", icon: Users, visible: actor?.role === "superadmin" },
+    { key: "activity" as TabKey, label: "অ্যাক্টিভিটি লগ", icon: FileText, visible: actor?.role === "superadmin" },
+  ].filter((item) => item.visible);
+
+  if (loading && !actor) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-cream">
         <Loader2 className="w-8 h-8 animate-spin text-navy" />
@@ -284,7 +554,7 @@ export default function AdminDashboard() {
                 Test Master — অ্যাডমিন প্যানেল
               </h1>
               <p className="text-[11px] text-gold-light">
-                Neon PostgreSQL লাইভ কন্ট্রোল
+                {actor?.username} · {actor?.role === "superadmin" ? "প্রধান অ্যাডমিন" : "সাব-অ্যাডমিন"}
               </p>
             </div>
           </div>
@@ -362,14 +632,7 @@ export default function AdminDashboard() {
 
         {/* Tabs */}
         <div className="flex flex-wrap gap-2 border-b border-slate-300 pb-3">
-          {(
-            [
-              { key: "orders", label: "অর্ডারসমূহ", icon: Package },
-              { key: "settings", label: "বই ও বিকাশ সেটিংস", icon: Settings },
-              { key: "samples", label: "নমুনা পৃষ্ঠা", icon: ImageIcon },
-              { key: "videos", label: "ভিডিও গ্যালারি", icon: Video },
-            ] as const
-          ).map(({ key, label, icon: Icon }) => (
+          {tabs.map(({ key, label, icon: Icon }) => (
             <button
               key={key}
               type="button"
@@ -395,17 +658,23 @@ export default function AdminDashboard() {
                 <input
                   type="text"
                   value={search}
-                  onChange={(e) => setSearch(e.target.value)}
+                  onChange={(e) => {
+                    setSearch(e.target.value);
+                    setOrderPage(1);
+                  }}
                   placeholder="ট্র্যাকিং কোড, নাম, ফোন বা TrxID খুঁজুন..."
                   className="w-full pl-9 pr-3 py-2 text-sm rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-gold"
                 />
               </div>
               <select
                 value={statusFilter}
-                onChange={(e) => setStatusFilter(e.target.value)}
+                onChange={(e) => {
+                  setStatusFilter(e.target.value);
+                  setOrderPage(1);
+                }}
                 className="px-3 py-2 text-sm rounded-lg border border-slate-300 bg-white"
               >
-                <option value="all">সকল অবস্থা ({orders.length})</option>
+                <option value="all">সকল অবস্থা ({ordersTotal})</option>
                 <option value="pending">পেন্ডিং</option>
                 <option value="confirmed">কনফার্মড</option>
                 <option value="packed">প্যাকেজিং সম্পন্ন</option>
@@ -513,20 +782,46 @@ export default function AdminDashboard() {
                           >
                             আপডেট
                           </button>
-                          <button
-                            type="button"
-                            onClick={() => deleteOrder(order.id)}
-                            className="p-1.5 rounded-lg text-red-600 hover:bg-red-50"
-                            title="মুছুন"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
+                          {actor?.role === "superadmin" && (
+                            <button
+                              type="button"
+                              onClick={() => deleteOrder(order.id)}
+                              className="p-1.5 rounded-lg text-red-600 hover:bg-red-50"
+                              title="মুছুন"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          )}
                         </td>
                       </tr>
                     ))
                   )}
                 </tbody>
               </table>
+            </div>
+            <div className="flex flex-col gap-3 border-t border-slate-200 p-4 sm:flex-row sm:items-center sm:justify-between">
+              <p className="text-xs text-slate-600">
+                মোট {ordersTotal}টি অর্ডার · পৃষ্ঠা {orderPage} /{" "}
+                {Math.max(1, Math.ceil(ordersTotal / 50))}
+              </p>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  disabled={orderPage <= 1}
+                  onClick={() => setOrderPage((page) => Math.max(1, page - 1))}
+                  className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm disabled:opacity-40"
+                >
+                  আগের
+                </button>
+                <button
+                  type="button"
+                  disabled={orderPage >= Math.ceil(ordersTotal / 50)}
+                  onClick={() => setOrderPage((page) => page + 1)}
+                  className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm disabled:opacity-40"
+                >
+                  পরের
+                </button>
+              </div>
             </div>
           </div>
         )}
@@ -609,6 +904,27 @@ export default function AdminDashboard() {
                   <option value="out_of_stock">স্টক আউট (Out of Stock)</option>
                 </select>
               </div>
+              <label className="md:col-span-2 flex items-start gap-3 rounded-xl border border-slate-200 bg-cream p-4">
+                <input
+                  type="checkbox"
+                  checked={settings.sample_pdf_download_enabled}
+                  onChange={(e) =>
+                    setSettings({
+                      ...settings,
+                      sample_pdf_download_enabled: e.target.checked,
+                    })
+                  }
+                  className="mt-1 h-4 w-4 accent-navy"
+                />
+                <span>
+                  <span className="block text-sm font-bold text-navy">
+                    নমুনা PDF ডাউনলোড চালু রাখুন
+                  </span>
+                  <span className="mt-1 block text-xs text-slate-600">
+                    বন্ধ থাকলে ডাউনলোড বাটন ও ডাউনলোড API বন্ধ থাকবে; PDF পড়ার জন্য ক্লিক করে খুলতে হবে।
+                  </span>
+                </span>
+              </label>
             </div>
 
             <div className="border-t border-slate-200 pt-5">
@@ -865,15 +1181,15 @@ export default function AdminDashboard() {
           </form>
         )}
 
-        {/* TAB 3: SAMPLE PAGES */}
+        {/* TAB 3: SAMPLE PDFs */}
         {tab === "samples" && (
           <div className="space-y-6">
-            <form
+            {(actor?.role === "superadmin" || actor?.canAddSamples) && <form
               onSubmit={addSample}
               className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-4"
             >
               <h3 className="font-bold text-navy flex items-center gap-2">
-                <Plus className="w-4 h-4 text-burgundy" /> নতুন নমুনা পৃষ্ঠা যোগ করুন
+                <Plus className="w-4 h-4 text-burgundy" /> নমুনা PDF যোগ করুন
               </h3>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <input
@@ -883,17 +1199,7 @@ export default function AdminDashboard() {
                   onChange={(e) =>
                     setNewSample({ ...newSample, title: e.target.value })
                   }
-                  placeholder="পৃষ্ঠার শিরোনাম (যেমন: পার্ট ২ নমুনা পৃষ্ঠা)"
-                  className="px-3.5 py-2 rounded-lg border border-slate-300 text-sm"
-                />
-                <input
-                  type="text"
-                  required
-                  value={newSample.image_url}
-                  onChange={(e) =>
-                    setNewSample({ ...newSample, image_url: e.target.value })
-                  }
-                  placeholder="ছবির লিংক (https://... অথবা /samples/...)"
+                  placeholder="PDF-এর শিরোনাম"
                   className="px-3.5 py-2 rounded-lg border border-slate-300 text-sm"
                 />
                 <input
@@ -906,6 +1212,13 @@ export default function AdminDashboard() {
                   className="px-3.5 py-2 rounded-lg border border-slate-300 text-sm"
                 />
                 <input
+                  type="file"
+                  required
+                  accept="application/pdf,.pdf"
+                  onChange={(e) => setSampleFile(e.target.files?.[0] || null)}
+                  className="px-3.5 py-2 rounded-lg border border-slate-300 text-sm"
+                />
+                <input
                   type="number"
                   value={newSample.sort_order}
                   onChange={(e) =>
@@ -914,40 +1227,53 @@ export default function AdminDashboard() {
                       sort_order: Number(e.target.value),
                     })
                   }
+                  min={0}
                   placeholder="ক্রম নম্বর"
                   className="px-3.5 py-2 rounded-lg border border-slate-300 text-sm"
                 />
               </div>
+              <p className="text-xs text-slate-500">
+                প্রতিটি PDF সর্বোচ্চ ৩ MB। যোগ করা PDF-গুলো পাঠকের মধ্যে একত্রে একটি বইয়ের মতো দেখাবে।
+                {sampleFile ? ` নির্বাচিত: ${sampleFile.name}` : ""}
+              </p>
               <button
                 type="submit"
                 disabled={saving}
                 className="bg-gold hover:bg-gold-light text-navy-dark font-bold px-5 py-2.5 rounded-xl text-sm inline-flex items-center gap-2"
               >
-                <Plus className="w-4 h-4" /> যুক্ত করুন
+                <Plus className="w-4 h-4" /> PDF যুক্ত করুন
               </button>
-            </form>
+            </form>}
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            <div className="space-y-3">
+              {samples.length === 0 && (
+                <div className="rounded-xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
+                  এখনো কোনো নমুনা PDF যোগ করা হয়নি।
+                </div>
+              )}
               {samples.map((s) => (
                 <div
                   key={s.id}
-                  className={`bg-white rounded-xl border p-4 flex gap-3 items-start ${
+                  className={`bg-white rounded-xl border p-4 flex flex-wrap gap-3 items-center justify-between ${
                     s.is_active ? "border-slate-200" : "border-slate-300 opacity-60"
                   }`}
                 >
-                  <img
-                    src={s.image_url}
-                    alt={s.title}
-                    className="w-16 h-20 object-cover rounded border border-slate-200 shrink-0"
-                  />
-                  <div className="flex-1 min-w-0">
-                    <h4 className="font-bold text-sm text-navy truncate">
-                      {s.title}
-                    </h4>
-                    <p className="text-xs text-slate-500 line-clamp-2 mt-0.5">
-                      {s.caption}
-                    </p>
-                    <div className="mt-2 flex items-center gap-2">
+                  <div className="flex min-w-0 items-center gap-3">
+                    <FileText className="h-8 w-8 shrink-0 text-burgundy" />
+                    <div className="min-w-0">
+                      <h4 className="truncate text-sm font-bold text-navy">{s.title}</h4>
+                      <p className="mt-0.5 text-xs text-slate-500">
+                        {s.filename} · {s.page_count} পৃষ্ঠা
+                      </p>
+                      {s.caption && (
+                        <p className="mt-0.5 line-clamp-2 text-xs text-slate-600">
+                          {s.caption}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    {actor?.role === "superadmin" && <div className="mt-2 flex items-center gap-2">
                       <button
                         type="button"
                         onClick={() => toggleSample(s)}
@@ -970,7 +1296,7 @@ export default function AdminDashboard() {
                       >
                         মুছুন
                       </button>
-                    </div>
+                    </div>}
                   </div>
                 </div>
               ))}
@@ -978,10 +1304,163 @@ export default function AdminDashboard() {
           </div>
         )}
 
-        {/* TAB 4: VIDEOS */}
-        {tab === "videos" && (
+        {/* TAB 4: AUTHORS & RESEARCHERS */}
+        {tab === "people" && (
           <div className="space-y-6">
             <form
+              onSubmit={addPerson}
+              className="space-y-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm"
+            >
+              <h3 className="flex items-center gap-2 font-bold text-navy">
+                <Plus className="h-4 w-4 text-burgundy" /> লেখক বা গবেষক যোগ করুন
+              </h3>
+              <div className="grid gap-4 md:grid-cols-2">
+                <select
+                  value={newPerson.person_type}
+                  onChange={(e) =>
+                    setNewPerson({
+                      ...newPerson,
+                      person_type: e.target.value as PublicationPerson["person_type"],
+                    })
+                  }
+                  className="rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm"
+                >
+                  <option value="author">লেখক — বিস্তারিত পরিচিতি</option>
+                  <option value="researcher">গবেষক — সংক্ষিপ্ত পরিচিতি</option>
+                </select>
+                <input
+                  type="text"
+                  required
+                  maxLength={160}
+                  value={newPerson.full_name}
+                  onChange={(e) =>
+                    setNewPerson({ ...newPerson, full_name: e.target.value })
+                  }
+                  placeholder="পূর্ণ নাম"
+                  className="rounded-lg border border-slate-300 px-3.5 py-2 text-sm"
+                />
+                <input
+                  type="text"
+                  maxLength={160}
+                  value={newPerson.role}
+                  onChange={(e) =>
+                    setNewPerson({ ...newPerson, role: e.target.value })
+                  }
+                  placeholder="পদবি / পরিচয় (ঐচ্ছিক)"
+                  className="rounded-lg border border-slate-300 px-3.5 py-2 text-sm"
+                />
+                <input
+                  type="url"
+                  value={newPerson.image_url}
+                  onChange={(e) =>
+                    setNewPerson({ ...newPerson, image_url: e.target.value })
+                  }
+                  placeholder="ছবির URL (লেখকের জন্য)"
+                  className="rounded-lg border border-slate-300 px-3.5 py-2 text-sm"
+                />
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  onChange={(e) => setNewPersonImage(e.target.files?.[0] || null)}
+                  className="rounded-lg border border-slate-300 px-3.5 py-2 text-sm"
+                />
+                <p className="text-xs text-slate-500">
+                  ছবি ঐচ্ছিক: URL দিন অথবা JPG/PNG/WebP (সর্বোচ্চ ২ MB) আপলোড করুন.
+                  {newPersonImage ? ` নির্বাচিত: ${newPersonImage.name}` : ""}
+                </p>
+                {newPerson.person_type === "author" && (
+                  <textarea
+                    rows={4}
+                    maxLength={5000}
+                    value={newPerson.bio}
+                    onChange={(e) =>
+                      setNewPerson({ ...newPerson, bio: e.target.value })
+                    }
+                    placeholder="লেখকের বিস্তারিত পরিচিতি"
+                    className="rounded-lg border border-slate-300 px-3.5 py-2 text-sm md:col-span-2"
+                  />
+                )}
+              </div>
+              <button
+                type="submit"
+                disabled={saving}
+                className="inline-flex items-center gap-2 rounded-xl bg-gold px-5 py-2.5 text-sm font-bold text-navy-dark hover:bg-gold-light"
+              >
+                {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
+                পরিচিতি যোগ করুন
+              </button>
+            </form>
+
+            <div className="space-y-3">
+              {people.length === 0 && (
+                <div className="rounded-xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
+                  কোনো লেখক বা গবেষকের পরিচিতি নেই।
+                </div>
+              )}
+              {people.map((person) => (
+                <div
+                  key={person.id}
+                  className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-white p-4 ${
+                    person.is_active ? "border-slate-200" : "border-slate-300 opacity-60"
+                  }`}
+                >
+                  <div className="flex min-w-0 items-center gap-3">
+                    {person.image_url ? (
+                      <Image
+                        src={person.image_url}
+                        alt=""
+                        width={48}
+                        height={48}
+                        unoptimized
+                        className="h-12 w-12 rounded-full object-cover"
+                      />
+                    ) : (
+                      <div className="flex h-12 w-12 items-center justify-center rounded-full bg-navy text-gold-light">
+                        <Users className="h-5 w-5" />
+                      </div>
+                    )}
+                    <div className="min-w-0">
+                      <h4 className="truncate font-bold text-navy">{person.full_name}</h4>
+                      <p className="text-xs text-slate-500">
+                        {person.person_type === "author" ? "লেখক" : "গবেষক"}
+                        {person.role ? ` · ${person.role}` : ""}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => startEditingPerson(person)}
+                      className="inline-flex items-center gap-1 rounded bg-navy px-2.5 py-1 text-xs text-white hover:bg-navy-light"
+                    >
+                      <Pencil className="h-3 w-3" />
+                      সম্পাদনা
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => togglePerson(person)}
+                      className="rounded bg-slate-100 px-2.5 py-1 text-xs hover:bg-slate-200"
+                    >
+                      {person.is_active ? "লুকান" : "দেখান"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => deletePerson(person.id)}
+                      className="rounded px-2 py-1 text-xs text-red-600 hover:bg-red-50"
+                    >
+                      মুছুন
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* TAB 5: VIDEOS */}
+        {tab === "videos" && (
+          <div className="space-y-6">
+            {(actor?.role === "superadmin" || actor?.canAddVideos) && <form
               onSubmit={addVideo}
               className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-4"
             >
@@ -1026,7 +1505,7 @@ export default function AdminDashboard() {
               >
                 <Plus className="w-4 h-4" /> ভিডিও যুক্ত করুন
               </button>
-            </form>
+            </form>}
 
             <div className="space-y-3">
               {videos.length === 0 ? (
@@ -1048,7 +1527,7 @@ export default function AdminDashboard() {
                         </p>
                       )}
                     </div>
-                    <div className="flex items-center gap-2">
+                    {actor?.role === "superadmin" && <div className="flex items-center gap-2">
                       <button
                         type="button"
                         onClick={() => toggleVideo(v)}
@@ -1063,14 +1542,293 @@ export default function AdminDashboard() {
                       >
                         মুছুন
                       </button>
-                    </div>
+                    </div>}
                   </div>
                 ))
               )}
             </div>
           </div>
         )}
+
+        {tab === "subadmins" && actor?.role === "superadmin" && (
+          <div className="space-y-6">
+            <form
+              onSubmit={createSubadmin}
+              className="space-y-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm"
+            >
+              <h3 className="font-bold text-navy">নতুন সাব-অ্যাডমিন তৈরি করুন</h3>
+              <div className="grid gap-4 md:grid-cols-2">
+                <input
+                  required
+                  minLength={3}
+                  maxLength={32}
+                  value={newSubadmin.username}
+                  onChange={(e) => setNewSubadmin({ ...newSubadmin, username: e.target.value })}
+                  placeholder="ইউজারনেম"
+                  className="rounded-lg border border-slate-300 px-3.5 py-2 text-sm"
+                />
+                <input
+                  required
+                  minLength={10}
+                  type="password"
+                  value={newSubadmin.password}
+                  onChange={(e) => setNewSubadmin({ ...newSubadmin, password: e.target.value })}
+                  placeholder="পাসওয়ার্ড (কমপক্ষে ১০ অক্ষর)"
+                  className="rounded-lg border border-slate-300 px-3.5 py-2 text-sm"
+                />
+              </div>
+              <div className="flex flex-wrap gap-5">
+                <label className="flex items-center gap-2 text-sm">
+                  <input
+                    type="checkbox"
+                    checked={newSubadmin.can_add_samples}
+                    onChange={(e) => setNewSubadmin({ ...newSubadmin, can_add_samples: e.target.checked })}
+                  />
+                  নমুনা PDF যোগ করতে পারবে
+                </label>
+                <label className="flex items-center gap-2 text-sm">
+                  <input
+                    type="checkbox"
+                    checked={newSubadmin.can_add_videos}
+                    onChange={(e) => setNewSubadmin({ ...newSubadmin, can_add_videos: e.target.checked })}
+                  />
+                  ভিডিও যোগ করতে পারবে
+                </label>
+              </div>
+              <p className="text-xs text-slate-500">
+                সব সাব-অ্যাডমিন অর্ডার আপডেট করতে পারবে; অন্য ব্যবস্থাপনা কেবল প্রধান অ্যাডমিনের জন্য।
+              </p>
+              <button
+                type="submit"
+                disabled={saving}
+                className="rounded-xl bg-navy px-5 py-2.5 text-sm font-bold text-white"
+              >
+                সাব-অ্যাডমিন তৈরি করুন
+              </button>
+            </form>
+            <div className="space-y-3">
+              {subadmins.map((user) => (
+                <div key={user.id} className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-slate-200 bg-white p-4">
+                  <div>
+                    <p className="font-bold text-navy">{user.username}</p>
+                    <p className="text-xs text-slate-500">
+                      {user.is_active ? "সক্রিয়" : "নিষ্ক্রিয়"} · তৈরি {formatDateTime(user.created_at)}
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-4">
+                    <label className="flex items-center gap-2 text-xs">
+                      <input
+                        type="checkbox"
+                        checked={user.can_add_samples}
+                        disabled={!user.is_active}
+                        onChange={(e) => void updateSubadmin(user, { can_add_samples: e.target.checked })}
+                      />
+                      PDF যোগ
+                    </label>
+                    <label className="flex items-center gap-2 text-xs">
+                      <input
+                        type="checkbox"
+                        checked={user.can_add_videos}
+                        disabled={!user.is_active}
+                        onChange={(e) => void updateSubadmin(user, { can_add_videos: e.target.checked })}
+                      />
+                      ভিডিও যোগ
+                    </label>
+                    {user.is_active && (
+                      <button
+                        type="button"
+                        onClick={() => void deactivateSubadmin(user)}
+                        className="rounded-lg bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700"
+                      >
+                        নিষ্ক্রিয় করুন
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))}
+              {subadmins.length === 0 && (
+                <p className="rounded-xl border border-slate-200 bg-white p-6 text-center text-sm text-slate-500">
+                  এখনো কোনো সাব-অ্যাডমিন তৈরি করা হয়নি।
+                </p>
+              )}
+            </div>
+          </div>
+        )}
+
+        {tab === "activity" && actor?.role === "superadmin" && (
+          <div className="space-y-3">
+            {activity.map((event) => (
+              <article key={event.id} className="rounded-xl border border-slate-200 bg-white p-4">
+                <div className="flex flex-wrap justify-between gap-2">
+                  <p className="font-bold text-navy">
+                    {event.actor_username} · {event.action} · {event.entity_type}
+                    {event.entity_id ? ` #${event.entity_id}` : ""}
+                  </p>
+                  <time className="text-xs text-slate-500">{formatDateTime(event.created_at)}</time>
+                </div>
+                <pre className="mt-2 overflow-x-auto whitespace-pre-wrap break-words rounded-lg bg-slate-50 p-3 text-xs text-slate-700">
+                  {JSON.stringify(event.details, null, 2)}
+                </pre>
+              </article>
+            ))}
+            {activity.length === 0 && (
+              <p className="rounded-xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
+                কোনো সাব-অ্যাডমিন অ্যাক্টিভিটি নেই।
+              </p>
+            )}
+            <div className="flex items-center justify-between rounded-xl bg-white p-4 text-sm">
+              <span>মোট {activityTotal}টি কার্যকলাপ · পৃষ্ঠা {activityPage} / {Math.max(1, Math.ceil(activityTotal / 50))}</span>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  disabled={activityPage <= 1}
+                  onClick={() => setActivityPage((page) => Math.max(1, page - 1))}
+                  className="rounded-lg border px-3 py-1.5 disabled:opacity-40"
+                >
+                  আগের
+                </button>
+                <button
+                  type="button"
+                  disabled={activityPage >= Math.ceil(activityTotal / 50)}
+                  onClick={() => setActivityPage((page) => page + 1)}
+                  className="rounded-lg border px-3 py-1.5 disabled:opacity-40"
+                >
+                  পরের
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
+
+      {editingPerson && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-navy-dark/70 p-4"
+          onClick={() => setEditingPerson(null)}
+        >
+          <form
+            onSubmit={savePersonEdit}
+            onClick={(e) => e.stopPropagation()}
+            className="max-h-[90vh] w-full max-w-2xl space-y-4 overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl"
+          >
+            <div className="flex items-center justify-between border-b border-slate-200 pb-3">
+              <h3 className="font-bold text-lg text-navy">পরিচিতি সম্পাদনা</h3>
+              <button
+                type="button"
+                onClick={() => setEditingPerson(null)}
+                className="text-xl font-bold text-slate-400 hover:text-navy"
+              >
+                ×
+              </button>
+            </div>
+            <div className="grid gap-4 md:grid-cols-2">
+              <select
+                value={personEditDraft.person_type}
+                onChange={(e) =>
+                  setPersonEditDraft({
+                    ...personEditDraft,
+                    person_type: e.target.value as PublicationPerson["person_type"],
+                  })
+                }
+                className="rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm"
+              >
+                <option value="author">লেখক</option>
+                <option value="researcher">গবেষক</option>
+              </select>
+              <input
+                type="text"
+                required
+                maxLength={160}
+                value={personEditDraft.full_name}
+                onChange={(e) =>
+                  setPersonEditDraft({
+                    ...personEditDraft,
+                    full_name: e.target.value,
+                  })
+                }
+                placeholder="পূর্ণ নাম"
+                className="rounded-lg border border-slate-300 px-3.5 py-2 text-sm"
+              />
+              <input
+                type="text"
+                maxLength={160}
+                value={personEditDraft.role}
+                onChange={(e) =>
+                  setPersonEditDraft({ ...personEditDraft, role: e.target.value })
+                }
+                placeholder="পদবি / পরিচয়"
+                className="rounded-lg border border-slate-300 px-3.5 py-2 text-sm"
+              />
+              <input
+                type="url"
+                value={personEditDraft.image_url}
+                onChange={(e) =>
+                  setPersonEditDraft({
+                    ...personEditDraft,
+                    image_url: e.target.value,
+                  })
+                }
+                placeholder="ছবির URL (ঐচ্ছিক)"
+                className="rounded-lg border border-slate-300 px-3.5 py-2 text-sm"
+              />
+              <input
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                onChange={(e) =>
+                  setPersonEditImage(e.target.files?.[0] || null)
+                }
+                className="rounded-lg border border-slate-300 px-3.5 py-2 text-sm"
+              />
+              <label className="flex items-center gap-2 text-xs text-slate-600">
+                <input
+                  type="number"
+                  min={0}
+                  value={personEditDraft.sort_order}
+                  onChange={(e) =>
+                    setPersonEditDraft({
+                      ...personEditDraft,
+                      sort_order: Number(e.target.value),
+                    })
+                  }
+                  className="w-24 rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                />
+                প্রদর্শনের ক্রম
+              </label>
+              <textarea
+                rows={5}
+                maxLength={5000}
+                value={personEditDraft.bio}
+                onChange={(e) =>
+                  setPersonEditDraft({ ...personEditDraft, bio: e.target.value })
+                }
+                placeholder="বিস্তারিত পরিচিতি"
+                className="rounded-lg border border-slate-300 px-3.5 py-2 text-sm md:col-span-2"
+              />
+            </div>
+            <p className="text-xs text-slate-500">
+              JPG/PNG/WebP ছবি সর্বোচ্চ ২ MB। নতুন ফাইল দিলে আগের ছবির বদলে সেটি ব্যবহৃত হবে.
+              {personEditImage ? ` নির্বাচিত: ${personEditImage.name}` : ""}
+            </p>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setEditingPerson(null)}
+                className="rounded-xl border border-slate-300 px-4 py-2 text-sm font-semibold"
+              >
+                বাতিল
+              </button>
+              <button
+                type="submit"
+                disabled={saving}
+                className="inline-flex items-center gap-2 rounded-xl bg-navy px-5 py-2 text-sm font-bold text-white hover:bg-navy-light"
+              >
+                {saving && <Loader2 className="h-4 w-4 animate-spin" />}
+                পরিবর্তন সংরক্ষণ
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
 
       {/* ORDER EDIT MODAL */}
       {editingOrder && (

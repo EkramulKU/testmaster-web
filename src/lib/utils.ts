@@ -1,10 +1,5 @@
 import type { OrderStatus, PaymentStatus } from "./types";
 
-export function generateTrackingCode(): string {
-  const randomDigits = Math.floor(100000 + Math.random() * 900000);
-  return `TM-${randomDigits}`;
-}
-
 export function normalizePhone(phone: string): string {
   return phone.replace(/[\s\-()]/g, "").trim();
 }

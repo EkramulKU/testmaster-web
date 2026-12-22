@@ -25,13 +25,27 @@ export interface BookSettings {
   description: string;
   cover_image_url: string;
   stock_status: "in_stock" | "pre_order" | "out_of_stock";
+  sample_pdf_download_enabled: boolean;
   updated_at: string;
 }
 
-export interface SamplePage {
+export interface SamplePdf {
   id: number;
   title: string;
   caption: string;
+  filename: string;
+  page_count: number;
+  sort_order: number;
+  is_active: boolean;
+  created_at: string;
+}
+
+export interface PublicationPerson {
+  id: number;
+  person_type: "author" | "researcher";
+  full_name: string;
+  role: string;
+  bio: string;
   image_url: string;
   sort_order: number;
   is_active: boolean;
@@ -39,7 +53,7 @@ export interface SamplePage {
 }
 
 export interface VideoItem {
-  id: number;
+  id: string;
   title: string;
   description: string;
   youtube_url: string;
@@ -59,7 +73,7 @@ export type OrderStatus =
 export type PaymentStatus = "unpaid" | "pending_verification" | "verified";
 
 export interface Order {
-  id: number;
+  id: string;
   tracking_code: string;
   customer_name: string;
   phone: string;
@@ -85,8 +99,38 @@ export interface Order {
 
 export interface OrderHistoryItem {
   id: number;
-  order_id: number;
+  order_id: string;
   status: string;
   note: string;
+  created_at: string;
+}
+
+export interface AdminActor {
+  id: string;
+  username: string;
+  role: "superadmin" | "subadmin";
+  canManageOrders: boolean;
+  canAddVideos: boolean;
+  canAddSamples: boolean;
+}
+
+export interface SubadminAccount {
+  id: string;
+  username: string;
+  can_add_videos: boolean;
+  can_add_samples: boolean;
+  is_active: boolean;
+  created_at: string;
+}
+
+export interface AdminActivity {
+  id: number;
+  actor_id: string;
+  actor_username: string;
+  actor_role: "superadmin" | "subadmin";
+  action: string;
+  entity_type: string;
+  entity_id: string;
+  details: Record<string, unknown>;
   created_at: string;
 }

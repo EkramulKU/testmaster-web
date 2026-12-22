@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { isAdminAuthenticated } from "@/lib/auth";
+import { getAdminActor } from "@/lib/auth";
 import { ensureSchema, getSql } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
@@ -8,7 +8,8 @@ export async function PATCH(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  if (!(await isAdminAuthenticated())) {
+  const actor = await getAdminActor();
+  if (!actor || actor.role !== "superadmin") {
     return NextResponse.json({ error: "অনুমোদিত নয়।" }, { status: 401 });
   }
 
@@ -16,7 +17,10 @@ export async function PATCH(
     await ensureSchema();
     const sql = getSql();
     const { id } = await params;
-    const videoId = Number(id);
+    const videoId = id.trim();
+    if (!videoId) {
+      return NextResponse.json({ error: "অবৈধ ভিডিও আইডি।" }, { status: 400 });
+    }
     const body = await req.json();
 
     const existing = await sql`SELECT * FROM videos WHERE id = ${videoId}`;
@@ -47,7 +51,8 @@ export async function DELETE(
   _req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  if (!(await isAdminAuthenticated())) {
+  const actor = await getAdminActor();
+  if (!actor || actor.role !== "superadmin") {
     return NextResponse.json({ error: "অনুমোদিত নয়।" }, { status: 401 });
   }
 
@@ -55,7 +60,10 @@ export async function DELETE(
     await ensureSchema();
     const sql = getSql();
     const { id } = await params;
-    await sql`DELETE FROM videos WHERE id = ${Number(id)}`;
+    if (!id.trim()) {
+      return NextResponse.json({ error: "অবৈধ ভিডিও আইডি।" }, { status: 400 });
+    }
+    await sql`DELETE FROM videos WHERE id = ${id.trim()}`;
     return NextResponse.json({ ok: true });
   } catch (err) {
     console.error("DELETE /api/admin/videos/[id] error:", err);

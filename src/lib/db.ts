@@ -1,5 +1,10 @@
 import { neon } from "@neondatabase/serverless";
-import type { BookSettings, SamplePage, VideoItem } from "./types";
+import type {
+  BookSettings,
+  PublicationPerson,
+  SamplePdf,
+  VideoItem,
+} from "./types";
 
 let schemaReady = false;
 
@@ -16,6 +21,65 @@ export function getSql() {
 export async function ensureSchema(): Promise<void> {
   if (schemaReady) return;
   const sql = getSql();
+  const legacyOrderSchemaRows = await sql`
+    SELECT EXISTS (
+      SELECT 1
+      FROM information_schema.columns
+      WHERE table_schema = 'public'
+        AND table_name = 'orders'
+        AND column_name = 'order_number'
+    ) AS has_legacy_order_number
+  `;
+  const hasLegacyOrderSchema = Boolean(
+    legacyOrderSchemaRows[0]?.has_legacy_order_number
+  );
+
+  await sql`
+    CREATE TABLE IF NOT EXISTS testmaster_schema_migrations (
+      migration_key TEXT PRIMARY KEY,
+      applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `;
+
+  await sql`
+    CREATE TABLE IF NOT EXISTS admin_users (
+      id TEXT PRIMARY KEY,
+      username TEXT NOT NULL,
+      password_hash TEXT NOT NULL,
+      can_add_videos BOOLEAN NOT NULL DEFAULT FALSE,
+      can_add_samples BOOLEAN NOT NULL DEFAULT FALSE,
+      is_active BOOLEAN NOT NULL DEFAULT TRUE,
+      created_by TEXT NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `;
+  await sql`
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_admin_users_username_lower
+    ON admin_users (LOWER(username))
+  `;
+  await sql`
+    CREATE TABLE IF NOT EXISTS admin_activity (
+      id BIGSERIAL PRIMARY KEY,
+      actor_id TEXT NOT NULL,
+      actor_username TEXT NOT NULL,
+      actor_role TEXT NOT NULL CHECK (actor_role IN ('superadmin', 'subadmin')),
+      action TEXT NOT NULL,
+      entity_type TEXT NOT NULL,
+      entity_id TEXT NOT NULL DEFAULT '',
+      details JSONB NOT NULL DEFAULT '{}'::jsonb,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `;
+  await sql`CREATE INDEX IF NOT EXISTS idx_admin_activity_created ON admin_activity (created_at DESC, id DESC)`;
+  await sql`CREATE INDEX IF NOT EXISTS idx_admin_activity_actor ON admin_activity (actor_id, created_at DESC, id DESC)`;
+  const legacyMigrationRows = await sql`
+    SELECT migration_key
+    FROM testmaster_schema_migrations
+    WHERE migration_key = 'legacy_orders_v1'
+  `;
+  const needsLegacyOrderMigration =
+    hasLegacyOrderSchema && legacyMigrationRows.length === 0;
 
   await sql`
     CREATE TABLE IF NOT EXISTS book_settings (
@@ -45,9 +109,12 @@ export async function ensureSchema(): Promise<void> {
       description TEXT NOT NULL,
       cover_image_url TEXT NOT NULL DEFAULT '/samples/cover-title.jpg',
       stock_status TEXT NOT NULL DEFAULT 'in_stock',
+      sample_pdf_download_enabled BOOLEAN NOT NULL DEFAULT FALSE,
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
   `;
+
+  await sql`ALTER TABLE book_settings ADD COLUMN IF NOT EXISTS sample_pdf_download_enabled BOOLEAN NOT NULL DEFAULT FALSE`;
 
   await sql`
     CREATE TABLE IF NOT EXISTS sample_pages (
@@ -62,8 +129,46 @@ export async function ensureSchema(): Promise<void> {
   `;
 
   await sql`
-    CREATE TABLE IF NOT EXISTS videos (
+    CREATE TABLE IF NOT EXISTS sample_pdfs (
       id SERIAL PRIMARY KEY,
+      title TEXT NOT NULL,
+      caption TEXT NOT NULL DEFAULT '',
+      filename TEXT NOT NULL,
+      pdf_data BYTEA NOT NULL,
+      page_count INTEGER NOT NULL CHECK (page_count > 0),
+      sort_order INTEGER NOT NULL DEFAULT 0,
+      is_active BOOLEAN NOT NULL DEFAULT TRUE,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `;
+
+  await sql`
+    CREATE TABLE IF NOT EXISTS publication_people (
+      id SERIAL PRIMARY KEY,
+      person_type TEXT NOT NULL CHECK (person_type IN ('author', 'researcher')),
+      full_name TEXT NOT NULL,
+      role TEXT NOT NULL DEFAULT '',
+      bio TEXT NOT NULL DEFAULT '',
+      image_url TEXT NOT NULL DEFAULT '',
+      image_data BYTEA,
+      image_mime_type TEXT NOT NULL DEFAULT '',
+      sort_order INTEGER NOT NULL DEFAULT 0,
+      is_active BOOLEAN NOT NULL DEFAULT TRUE,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `;
+
+  await sql`ALTER TABLE publication_people ADD COLUMN IF NOT EXISTS image_data BYTEA`;
+  await sql`ALTER TABLE publication_people ADD COLUMN IF NOT EXISTS image_mime_type TEXT NOT NULL DEFAULT ''`;
+
+  await sql`
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_publication_people_type_name
+    ON publication_people (person_type, LOWER(full_name))
+  `;
+
+  await sql`
+    CREATE TABLE IF NOT EXISTS videos (
+      id TEXT PRIMARY KEY,
       title TEXT NOT NULL,
       description TEXT NOT NULL DEFAULT '',
       youtube_url TEXT NOT NULL,
@@ -73,10 +178,15 @@ export async function ensureSchema(): Promise<void> {
     )
   `;
 
+  await sql`ALTER TABLE videos ADD COLUMN IF NOT EXISTS description TEXT NOT NULL DEFAULT ''`;
+  await sql`ALTER TABLE videos ADD COLUMN IF NOT EXISTS sort_order INTEGER NOT NULL DEFAULT 0`;
+  await sql`ALTER TABLE videos ADD COLUMN IF NOT EXISTS is_active BOOLEAN NOT NULL DEFAULT TRUE`;
+
   await sql`
     CREATE TABLE IF NOT EXISTS orders (
-      id SERIAL PRIMARY KEY,
-      tracking_code TEXT NOT NULL UNIQUE,
+      id TEXT PRIMARY KEY,
+      tracking_code TEXT NOT NULL,
+      order_number TEXT NOT NULL UNIQUE,
       customer_name TEXT NOT NULL,
       phone TEXT NOT NULL,
       email TEXT NOT NULL DEFAULT '',
@@ -90,8 +200,15 @@ export async function ensureSchema(): Promise<void> {
       payment_method TEXT NOT NULL CHECK (payment_method IN ('bkash', 'cod')),
       bkash_sender_number TEXT NOT NULL DEFAULT '',
       bkash_trx_id TEXT NOT NULL DEFAULT '',
-      payment_status TEXT NOT NULL DEFAULT 'unpaid' CHECK (payment_status IN ('unpaid', 'pending_verification', 'verified')),
-      order_status TEXT NOT NULL DEFAULT 'pending' CHECK (order_status IN ('pending', 'confirmed', 'packed', 'shipped', 'delivered', 'cancelled')),
+      payment_status TEXT NOT NULL DEFAULT 'unpaid',
+      order_status TEXT NOT NULL DEFAULT 'pending',
+      status TEXT NOT NULL DEFAULT 'pending',
+      total INTEGER NOT NULL DEFAULT 0,
+      delivery_fee INTEGER NOT NULL DEFAULT 0,
+      transaction_id TEXT,
+      book_title TEXT,
+      edition_label TEXT,
+      edition_id TEXT,
       courier_name TEXT NOT NULL DEFAULT '',
       courier_tracking_no TEXT NOT NULL DEFAULT '',
       admin_note TEXT NOT NULL DEFAULT '',
@@ -100,19 +217,205 @@ export async function ensureSchema(): Promise<void> {
     )
   `;
 
+  await sql`ALTER TABLE orders ADD COLUMN IF NOT EXISTS tracking_code TEXT`;
+  await sql`ALTER TABLE orders ADD COLUMN IF NOT EXISTS order_number TEXT`;
+  await sql`ALTER TABLE orders ADD COLUMN IF NOT EXISTS email TEXT NOT NULL DEFAULT ''`;
+  await sql`ALTER TABLE orders ADD COLUMN IF NOT EXISTS district TEXT NOT NULL DEFAULT ''`;
+  await sql`ALTER TABLE orders ADD COLUMN IF NOT EXISTS delivery_zone TEXT NOT NULL DEFAULT 'outside_dhaka'`;
+  await sql`ALTER TABLE orders ADD COLUMN IF NOT EXISTS unit_price INTEGER NOT NULL DEFAULT 0`;
+  await sql`ALTER TABLE orders ADD COLUMN IF NOT EXISTS delivery_charge INTEGER NOT NULL DEFAULT 0`;
+  await sql`ALTER TABLE orders ADD COLUMN IF NOT EXISTS total_amount INTEGER NOT NULL DEFAULT 0`;
+  await sql`ALTER TABLE orders ADD COLUMN IF NOT EXISTS bkash_sender_number TEXT NOT NULL DEFAULT ''`;
+  await sql`ALTER TABLE orders ADD COLUMN IF NOT EXISTS bkash_trx_id TEXT NOT NULL DEFAULT ''`;
+  await sql`ALTER TABLE orders ADD COLUMN IF NOT EXISTS order_status TEXT NOT NULL DEFAULT 'pending'`;
+  await sql`ALTER TABLE orders ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'pending'`;
+  await sql`ALTER TABLE orders ADD COLUMN IF NOT EXISTS total INTEGER NOT NULL DEFAULT 0`;
+  await sql`ALTER TABLE orders ADD COLUMN IF NOT EXISTS delivery_fee INTEGER NOT NULL DEFAULT 0`;
+  await sql`ALTER TABLE orders ADD COLUMN IF NOT EXISTS transaction_id TEXT`;
+  await sql`ALTER TABLE orders ADD COLUMN IF NOT EXISTS book_title TEXT`;
+  await sql`ALTER TABLE orders ADD COLUMN IF NOT EXISTS edition_label TEXT`;
+  await sql`ALTER TABLE orders ADD COLUMN IF NOT EXISTS edition_id TEXT`;
+  await sql`ALTER TABLE orders ADD COLUMN IF NOT EXISTS courier_name TEXT NOT NULL DEFAULT ''`;
+  await sql`ALTER TABLE orders ADD COLUMN IF NOT EXISTS courier_tracking_no TEXT NOT NULL DEFAULT ''`;
+  await sql`ALTER TABLE orders ADD COLUMN IF NOT EXISTS admin_note TEXT NOT NULL DEFAULT ''`;
+  await sql`ALTER TABLE orders ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()`;
+  if (needsLegacyOrderMigration) {
+    await sql`ALTER TABLE orders DROP CONSTRAINT IF EXISTS orders_payment_status_check`;
+    await sql`ALTER TABLE orders DROP CONSTRAINT IF EXISTS orders_quantity_check`;
+  }
+
+  if (needsLegacyOrderMigration) {
+    await sql`
+      UPDATE orders
+      SET
+        tracking_code = CASE
+          WHEN tracking_code ~* '^TM-[A-F0-9]{20}$' THEN UPPER(tracking_code)
+          WHEN order_number ~* '^TM-[A-F0-9]{20}$' THEN UPPER(order_number)
+          ELSE 'TM-' || UPPER(SUBSTRING(MD5(id), 1, 20))
+        END,
+        order_number = COALESCE(NULLIF(BTRIM(order_number), ''), tracking_code),
+        district = COALESCE(district, ''),
+        delivery_zone = COALESCE(NULLIF(delivery_zone, ''), 'outside_dhaka'),
+        unit_price = CASE
+          WHEN COALESCE(unit_price, 0) > 0 THEN unit_price
+          WHEN quantity > 0 THEN GREATEST(COALESCE(total, 0) - COALESCE(delivery_fee, 0), 0) / quantity
+          ELSE 0
+        END,
+        delivery_charge = CASE
+          WHEN COALESCE(delivery_charge, 0) = 0 THEN COALESCE(delivery_fee, 0)
+          ELSE delivery_charge
+        END,
+        total_amount = CASE
+          WHEN COALESCE(total_amount, 0) = 0 THEN COALESCE(total, 0)
+          ELSE total_amount
+        END,
+        bkash_trx_id = UPPER(COALESCE(NULLIF(BTRIM(bkash_trx_id), ''), NULLIF(BTRIM(transaction_id), ''), '')),
+        payment_status = CASE
+          WHEN LOWER(payment_status) IN ('paid', 'verified', 'success', 'completed') THEN 'verified'
+          WHEN payment_method = 'bkash' THEN 'pending_verification'
+          ELSE 'unpaid'
+        END,
+        order_status = CASE
+          WHEN LOWER(status) IN ('pending', 'confirmed', 'packed', 'shipped', 'delivered', 'cancelled')
+            THEN LOWER(status)
+          ELSE 'pending'
+        END,
+        updated_at = COALESCE(updated_at, created_at, NOW())
+    `;
+    await sql`
+      INSERT INTO testmaster_schema_migrations (migration_key)
+      VALUES ('legacy_orders_v1')
+      ON CONFLICT (migration_key) DO NOTHING
+    `;
+  }
+
+  await sql`
+    UPDATE orders
+    SET
+      tracking_code = COALESCE(
+        NULLIF(BTRIM(tracking_code), ''),
+        'TM-' || UPPER(SUBSTRING(MD5(id), 1, 20))
+      ),
+      order_number = COALESCE(NULLIF(BTRIM(order_number), ''), tracking_code),
+      status = CASE WHEN order_status = 'packed' THEN 'confirmed' ELSE order_status END,
+      total = CASE WHEN total = 0 THEN total_amount ELSE total END,
+      delivery_fee = CASE WHEN delivery_fee = 0 THEN delivery_charge ELSE delivery_fee END
+    WHERE tracking_code IS NULL
+      OR BTRIM(tracking_code) = ''
+      OR order_number IS NULL
+      OR BTRIM(order_number) = ''
+  `;
+  await sql`ALTER TABLE orders ALTER COLUMN tracking_code SET NOT NULL`;
+  await sql`ALTER TABLE orders ALTER COLUMN order_number SET NOT NULL`;
+  await sql`CREATE UNIQUE INDEX IF NOT EXISTS idx_orders_tracking_code ON orders (tracking_code)`;
+  await sql`
+    INSERT INTO testmaster_schema_migrations (migration_key)
+    VALUES ('legacy_orders_v1')
+    ON CONFLICT (migration_key) DO NOTHING
+  `;
+
   await sql`
     CREATE TABLE IF NOT EXISTS order_status_history (
       id SERIAL PRIMARY KEY,
-      order_id INTEGER NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+      order_id TEXT NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
       status TEXT NOT NULL,
       note TEXT NOT NULL DEFAULT '',
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
   `;
 
+  await sql`
+    CREATE TABLE IF NOT EXISTS bkash_transaction_claims (
+      transaction_id TEXT PRIMARY KEY,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `;
+
+  await sql`
+    INSERT INTO bkash_transaction_claims (transaction_id)
+    SELECT DISTINCT UPPER(BTRIM(bkash_trx_id))
+    FROM orders
+    WHERE payment_method = 'bkash' AND BTRIM(bkash_trx_id) <> ''
+    ON CONFLICT (transaction_id) DO NOTHING
+  `;
+
+  await sql`
+    CREATE TABLE IF NOT EXISTS order_track_rate_limit (
+      ip_hash TEXT PRIMARY KEY,
+      window_started_at TIMESTAMPTZ NOT NULL,
+      request_count INTEGER NOT NULL DEFAULT 0
+    )
+  `;
+
   // Seed default book settings if not present
   const existingSettings = await sql`SELECT id FROM book_settings WHERE id = 1`;
   if (existingSettings.length === 0) {
+    const legacyCatalogRows = await sql`
+      SELECT
+        to_regclass('public.store_settings') IS NOT NULL AS has_store_settings,
+        to_regclass('public.book_editions') IS NOT NULL AS has_book_editions
+    `;
+    if (
+      legacyCatalogRows[0]?.has_store_settings &&
+      legacyCatalogRows[0]?.has_book_editions
+    ) {
+      await sql`
+        INSERT INTO book_settings (
+          id, title, subtitle, hero_badge, author_name, author_credentials,
+          research_team, publisher_name, publisher_address, edition, total_pages,
+          regular_price, sale_price, delivery_inside_dhaka, delivery_outside_dhaka,
+          bkash_number, bkash_account_type, bkash_instructions,
+          phone_primary, phone_secondary, facebook_page_url, facebook_group_url,
+          telegram_url, description, cover_image_url, stock_status
+        )
+        SELECT
+          1,
+          edition_row.title,
+          edition_row.subtitle,
+          COALESCE(settings.hero_badge, 'বাংলাদেশের ব্যাংক চাকরির প্রস্তুতি'),
+          edition_row.author,
+          COALESCE(edition_row.author_bio, ''),
+          COALESCE(edition_row.research_team, ''),
+          'Test Master Publication',
+          '',
+          edition_row.edition_label,
+          edition_row.page_count,
+          COALESCE(edition_row.compare_at_price, edition_row.price, settings.price),
+          COALESCE(edition_row.price, settings.price),
+          COALESCE(settings.delivery_fee, 0),
+          COALESCE(settings.delivery_fee, 0),
+          COALESCE(settings.bkash_number, ''),
+          'Personal (Send Money)',
+          'বিকাশে Send Money করে প্রেরক নম্বর ও TrxID দিয়ে অর্ডার নিশ্চিত করুন।',
+          COALESCE(settings.contact_phone, ''),
+          COALESCE(settings.alternate_phone, ''),
+          '',
+          '',
+          '',
+          COALESCE(edition_row.description, settings.description, ''),
+          CASE
+            WHEN edition_row.cover_data LIKE 'data:%' THEN edition_row.cover_data
+            WHEN edition_row.cover_data IS NOT NULL AND edition_row.cover_content_type IS NOT NULL
+              THEN 'data:' || edition_row.cover_content_type || ';base64,' || edition_row.cover_data
+            ELSE '/samples/cover-title.jpg'
+          END,
+          CASE WHEN edition_row.is_active THEN 'in_stock' ELSE 'out_of_stock' END
+        FROM store_settings AS settings
+        CROSS JOIN LATERAL (
+          SELECT *
+          FROM book_editions
+          WHERE is_active = TRUE
+          ORDER BY created_at DESC
+          LIMIT 1
+        ) AS edition_row
+        WHERE NOT EXISTS (SELECT 1 FROM book_settings WHERE id = 1)
+        LIMIT 1
+        ON CONFLICT (id) DO NOTHING
+      `;
+    }
+
+    const migratedSettings = await sql`SELECT id FROM book_settings WHERE id = 1`;
+    if (migratedSettings.length === 0) {
     await sql`
       INSERT INTO book_settings (
         id, title, subtitle, hero_badge, author_name, author_credentials,
@@ -149,42 +452,68 @@ export async function ensureSchema(): Promise<void> {
         '/samples/cover-title.jpg',
         'in_stock'
       )
+      ON CONFLICT (id) DO NOTHING
     `;
+    }
   }
 
-  // Seed default sample pages from the actual book PDF if empty
-  const existingSamples = await sql`SELECT COUNT(*)::int AS count FROM sample_pages`;
-  if ((existingSamples[0]?.count ?? 0) === 0) {
-    await sql`
-      INSERT INTO sample_pages (title, caption, image_url, sort_order, is_active) VALUES
-      ('বইয়ের শিরোনাম পৃষ্ঠা', 'Bank Analytical Skills — লেখক ও গবেষণা পর্ষদ পরিচিতি', '/samples/cover-title.jpg', 1, true),
-      ('সূচিপত্র (অংশ ১)', 'Analytical Skill ভূমিকা, Part 1: Analytical Puzzle, Part 2: Grid Puzzle ও Part 3: Data Sufficiency', '/samples/contents-1.jpg', 2, true),
-      ('সূচিপত্র (অংশ ২)', 'Part 4: Critical Reasoning, Part 5: Data Analysis, Part 6: Mental Ability ও Part 7: Recent Q Pattern', '/samples/contents-2.jpg', 3, true),
-      ('লেখকের কথা', 'প্রিয় শিক্ষার্থীবৃন্দ — অ্যানালিটিক্যাল প্রস্তুতি যেভাবে শুরু করবেন', '/samples/preface.jpg', 4, true),
-      ('Analytical Skill কী?', 'ব্লুমস ট্যাক্সোনমি ও উচ্চতর চিন্তন দক্ষতার (HOTS) সহজ বিশ্লেষণ', '/samples/sample-bloom.jpg', 5, true),
-      ('নমুনা পাজল অধ্যায়', 'বাংলা একাডেমি বইমেলা উদাহরণের মাধ্যমে Analytical Puzzle De-Construction', '/samples/sample-puzzle.jpg', 6, true)
-    `;
-  }
+  await sql`
+    INSERT INTO publication_people (person_type, full_name, role, bio, sort_order)
+    SELECT 'author', author_name, 'লেখক', author_credentials, 1
+    FROM book_settings
+    WHERE id = 1
+      AND NOT EXISTS (
+        SELECT 1 FROM publication_people WHERE person_type = 'author'
+      )
+    ON CONFLICT DO NOTHING
+  `;
+
+  await sql`
+    INSERT INTO publication_people (person_type, full_name, role, sort_order)
+    SELECT 'researcher', BTRIM(member), 'গবেষণা পর্ষদের সদস্য', ordinal::integer
+    FROM book_settings
+    CROSS JOIN LATERAL UNNEST(
+      REGEXP_SPLIT_TO_ARRAY(REPLACE(research_team, '•', CHR(10)), CHR(10) || '+')
+    )
+      WITH ORDINALITY AS team(member, ordinal)
+    WHERE id = 1
+      AND BTRIM(member) <> ''
+      AND NOT EXISTS (
+        SELECT 1 FROM publication_people WHERE person_type = 'researcher'
+      )
+    ON CONFLICT DO NOTHING
+  `;
 
   schemaReady = true;
 }
 
 export async function getPublicBookData(): Promise<{
   settings: BookSettings;
-  samples: SamplePage[];
+  samples: SamplePdf[];
   videos: VideoItem[];
+  people: PublicationPerson[];
 }> {
   await ensureSchema();
   const sql = getSql();
-  const [settingsRows, sampleRows, videoRows] = await Promise.all([
+  const [settingsRows, sampleRows, videoRows, peopleRows] = await Promise.all([
     sql`SELECT * FROM book_settings WHERE id = 1`,
-    sql`SELECT * FROM sample_pages WHERE is_active = true ORDER BY sort_order ASC, id ASC`,
+    sql`SELECT id, title, caption, filename, page_count, sort_order, is_active, created_at FROM sample_pdfs WHERE is_active = true ORDER BY sort_order ASC, id ASC`,
     sql`SELECT * FROM videos WHERE is_active = true ORDER BY sort_order ASC, id ASC`,
+    sql`
+      SELECT id, person_type, full_name, role, bio,
+        CASE WHEN image_data IS NOT NULL THEN '/api/public/people/' || id::text || '/image'
+          ELSE image_url END AS image_url,
+        sort_order, is_active, created_at
+      FROM publication_people
+      WHERE is_active = true
+      ORDER BY person_type ASC, sort_order ASC, id ASC
+    `,
   ]);
 
   return {
     settings: settingsRows[0] as BookSettings,
-    samples: sampleRows as SamplePage[],
+    samples: sampleRows as SamplePdf[],
     videos: videoRows as VideoItem[],
+    people: peopleRows as PublicationPerson[],
   };
 }

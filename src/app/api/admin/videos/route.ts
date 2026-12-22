@@ -1,12 +1,17 @@
+import { randomUUID } from "crypto";
 import { NextRequest, NextResponse } from "next/server";
-import { isAdminAuthenticated } from "@/lib/auth";
+import { getAdminActor } from "@/lib/auth";
 import { ensureSchema, getSql } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
 
 export async function POST(req: NextRequest) {
-  if (!(await isAdminAuthenticated())) {
+  const actor = await getAdminActor();
+  if (!actor) {
     return NextResponse.json({ error: "অনুমোদিত নয়।" }, { status: 401 });
+  }
+  if (actor.role !== "superadmin" && !actor.canAddVideos) {
+    return NextResponse.json({ error: "ভিডিও যোগ করার অনুমতি নেই।" }, { status: 403 });
   }
 
   try {
@@ -26,10 +31,28 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const videoId = randomUUID();
     const rows = await sql`
-      INSERT INTO videos (title, description, youtube_url, sort_order, is_active)
-      VALUES (${title}, ${description}, ${youtubeUrl}, ${sortOrder}, true)
-      RETURNING *
+      WITH created AS (
+        INSERT INTO videos (id, title, description, youtube_url, sort_order, is_active)
+        VALUES (${videoId}, ${title}, ${description}, ${youtubeUrl}, ${sortOrder}, true)
+        RETURNING *
+      ),
+      logged AS (
+        INSERT INTO admin_activity (
+          actor_id, actor_username, actor_role, action, entity_type, entity_id, details
+        )
+        SELECT
+          ${actor.id}, ${actor.username}, ${actor.role}, 'video_added',
+          'video', created.id, jsonb_build_object(
+            'title', created.title,
+            'youtube_url', created.youtube_url,
+            'description', created.description
+          )
+        FROM created
+        RETURNING id
+      )
+      SELECT * FROM created
     `;
     return NextResponse.json({ video: rows[0] }, { status: 201 });
   } catch (err) {
