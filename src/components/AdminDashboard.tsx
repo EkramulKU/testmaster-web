@@ -65,6 +65,140 @@ type TabKey =
   | "subadmins"
   | "activity";
 
+const ACTIVITY_ACTION_LABELS: Record<string, { label: string; color: string }> = {
+  order_updated: { label: "অর্ডার আপডেট", color: "bg-blue-50 text-blue-700 border-blue-200" },
+  login: { label: "লগইন", color: "bg-emerald-50 text-emerald-700 border-emerald-200" },
+  create: { label: "নতুন তৈরি", color: "bg-emerald-50 text-emerald-700 border-emerald-200" },
+  created: { label: "নতুন তৈরি", color: "bg-emerald-50 text-emerald-700 border-emerald-200" },
+  permissions_updated: { label: "অনুমতি পরিবর্তন", color: "bg-amber-50 text-amber-800 border-amber-200" },
+  password_reset: { label: "পাসওয়ার্ড রিসেট", color: "bg-amber-50 text-amber-800 border-amber-200" },
+  password_changed: { label: "পাসওয়ার্ড পরিবর্তন", color: "bg-amber-50 text-amber-800 border-amber-200" },
+  deactivated: { label: "নিষ্ক্রিয় করা হয়েছে", color: "bg-red-50 text-red-700 border-red-200" },
+  reactivated: { label: "পুনরায় সক্রিয়", color: "bg-emerald-50 text-emerald-700 border-emerald-200" },
+  deleted: { label: "মুছে ফেলা হয়েছে", color: "bg-red-50 text-red-700 border-red-200" },
+};
+
+const ACTIVITY_FIELD_LABELS: Record<string, string> = {
+  order_status: "অর্ডারের অবস্থা",
+  payment_status: "পেমেন্ট অবস্থা",
+  courier_name: "কুরিয়ার",
+  courier_tracking_no: "ট্র্যাকিং নম্বর",
+  admin_note: "অ্যাডমিন নোট",
+  timeline_note: "টাইমলাইন নোট",
+  username: "ইউজারনেম",
+  role: "পদবি",
+  can_add_videos: "ভিডিও যোগ করার অনুমতি",
+  can_add_samples: "নমুনা PDF যোগ করার অনুমতি",
+  title: "শিরোনাম",
+  tracking_code: "অর্ডার কোড",
+};
+
+function formatActivityValue(key: string, value: unknown): string {
+  if (value === null || value === undefined || value === "") return "—";
+  if (typeof value === "boolean") return value ? "হ্যাঁ" : "না";
+  if (key === "order_status" && typeof value === "string") {
+    return ORDER_STATUS_META[value as OrderStatus]?.label || value;
+  }
+  if (key === "payment_status" && typeof value === "string") {
+    return PAYMENT_STATUS_META[value as PaymentStatus]?.label || value;
+  }
+  if (key === "role") {
+    return value === "superadmin" ? "প্রধান অ্যাডমিন" : "সাব-অ্যাডমিন";
+  }
+  return String(value);
+}
+
+function renderActivityDetails(event: AdminActivity) {
+  const details = event.details || {};
+  const before =
+    typeof details.before === "object" && details.before !== null
+      ? (details.before as Record<string, unknown>)
+      : null;
+  const after =
+    typeof details.after === "object" && details.after !== null
+      ? (details.after as Record<string, unknown>)
+      : null;
+  const trackingCode =
+    typeof details.tracking_code === "string" ? details.tracking_code : "";
+
+  // Order update diff view (human-readable!)
+  if (before && after) {
+    const keys = Array.from(new Set([...Object.keys(before), ...Object.keys(after)]));
+    const changes = keys.filter((key) => {
+      const b = before[key] ?? "";
+      const a = after[key] ?? "";
+      return key !== "timeline_note" && String(b) !== String(a);
+    });
+    const timelineNote =
+      typeof after.timeline_note === "string" ? after.timeline_note.trim() : "";
+
+    return (
+      <div className="mt-3 space-y-2">
+        {trackingCode && (
+          <p className="text-xs font-semibold text-slate-600">
+            অর্ডার কোড:{" "}
+            <span className="font-mono font-bold text-navy">{trackingCode}</span>
+          </p>
+        )}
+        {changes.length > 0 ? (
+          <div className="grid gap-2 sm:grid-cols-2">
+            {changes.map((key) => (
+              <div
+                key={key}
+                className="rounded-lg border border-slate-200 bg-cream/60 px-3 py-2 text-xs"
+              >
+                <p className="font-semibold text-slate-600">
+                  {ACTIVITY_FIELD_LABELS[key] || key}
+                </p>
+                <p className="mt-1 flex flex-wrap items-center gap-1.5 text-navy">
+                  <span className="rounded bg-slate-200/80 px-1.5 py-0.5 text-slate-600 line-through">
+                    {formatActivityValue(key, before[key])}
+                  </span>
+                  <span className="text-gold font-bold">→</span>
+                  <span className="rounded bg-emerald-100 px-1.5 py-0.5 font-bold text-emerald-800">
+                    {formatActivityValue(key, after[key])}
+                  </span>
+                </p>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <p className="text-xs text-slate-500">কোনো তথ্য পরিবর্তিত হয়নি।</p>
+        )}
+        {timelineNote && (
+          <p className="rounded-lg bg-slate-50 border border-slate-200 px-3 py-2 text-xs text-slate-700">
+            <span className="font-semibold">নোট:</span> {timelineNote}
+          </p>
+        )}
+      </div>
+    );
+  }
+
+  // Simple key-value cards for other actions
+  const entries = Object.entries(details).filter(
+    ([, val]) => val !== null && val !== undefined && val !== ""
+  );
+  if (entries.length === 0) return null;
+
+  return (
+    <div className="mt-3 flex flex-wrap gap-2">
+      {entries.map(([key, val]) => (
+        <span
+          key={key}
+          className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs text-slate-700"
+        >
+          <span className="font-semibold text-slate-500">
+            {ACTIVITY_FIELD_LABELS[key] || key}:
+          </span>
+          <span className="font-bold text-navy">
+            {formatActivityValue(key, val)}
+          </span>
+        </span>
+      ))}
+    </div>
+  );
+}
+
 export default function AdminDashboard() {
   const router = useRouter();
   const [tab, setTab] = useState<TabKey>("orders");
@@ -1848,23 +1982,39 @@ export default function AdminDashboard() {
 
         {tab === "activity" && actor?.role === "superadmin" && (
           <div className="space-y-3">
-            {activity.map((event) => (
-              <article key={event.id} className="rounded-xl border border-slate-200 bg-white p-4">
-                <div className="flex flex-wrap justify-between gap-2">
-                  <p className="font-bold text-navy">
-                    {event.actor_username} · {event.action} · {event.entity_type}
-                    {event.entity_id ? ` #${event.entity_id}` : ""}
-                  </p>
-                  <time className="text-xs text-slate-500">{formatDateTime(event.created_at)}</time>
-                </div>
-                <pre className="mt-2 overflow-x-auto whitespace-pre-wrap break-words rounded-lg bg-slate-50 p-3 text-xs text-slate-700">
-                  {JSON.stringify(event.details, null, 2)}
-                </pre>
-              </article>
-            ))}
+            {activity.map((event) => {
+              const meta = ACTIVITY_ACTION_LABELS[event.action] || {
+                label: event.action,
+                color: "bg-slate-100 text-slate-700 border-slate-200",
+              };
+              return (
+                <article
+                  key={event.id}
+                  className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-bold text-navy">{event.actor_username}</span>
+                      <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600">
+                        {event.actor_role === "superadmin" ? "প্রধান অ্যাডমিন" : "সাব-অ্যাডমিন"}
+                      </span>
+                      <span
+                        className={`rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${meta.color}`}
+                      >
+                        {meta.label}
+                      </span>
+                    </div>
+                    <time className="text-xs text-slate-500">
+                      {formatDateTime(event.created_at)}
+                    </time>
+                  </div>
+                  {renderActivityDetails(event)}
+                </article>
+              );
+            })}
             {activity.length === 0 && (
               <p className="rounded-xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
-                কোনো সাব-অ্যাডমিন অ্যাক্টিভিটি নেই।
+                এখনো কোনো অ্যাক্টিভিটি রেকর্ড নেই।
               </p>
             )}
             <div className="flex items-center justify-between rounded-xl bg-white p-4 text-sm">
