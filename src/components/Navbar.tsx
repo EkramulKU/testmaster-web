@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { BookOpen, Menu, PackageSearch, ShieldCheck, X } from "lucide-react";
+import { BookOpen, Menu, PackageSearch, X } from "lucide-react";
 
 export default function Navbar({ publisherName }: { publisherName: string }) {
   const [open, setOpen] = useState(false);
@@ -52,13 +52,6 @@ export default function Navbar({ publisherName }: { publisherName: string }) {
             className="bg-gold hover:bg-gold-light text-navy-dark font-semibold px-4 py-2 rounded-lg transition shadow"
           >
             অর্ডার করুন
-          </Link>
-          <Link
-            href="/admin"
-            title="অ্যাডমিন প্যানেল"
-            className="text-white/70 hover:text-gold-light transition"
-          >
-            <ShieldCheck className="w-5 h-5" />
           </Link>
         </nav>
 
@@ -116,20 +109,13 @@ export default function Navbar({ publisherName }: { publisherName: string }) {
           >
             অর্ডার ট্র্যাক করুন
           </Link>
-          <div className="pt-2 flex items-center gap-3">
+          <div className="pt-2">
             <Link
               href="/order"
               onClick={() => setOpen(false)}
-              className="flex-1 text-center bg-gold text-navy-dark font-semibold px-4 py-2.5 rounded-lg"
+              className="block w-full text-center bg-gold text-navy-dark font-semibold px-4 py-2.5 rounded-lg"
             >
               এখনই অর্ডার করুন
-            </Link>
-            <Link
-              href="/admin"
-              onClick={() => setOpen(false)}
-              className="px-3 py-2.5 rounded-lg border border-gold/40 text-gold-light"
-            >
-              অ্যাডমিন
             </Link>
           </div>
         </div>

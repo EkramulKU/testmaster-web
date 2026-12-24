@@ -505,13 +505,10 @@ export default async function PublicationPage({
             </div>
             <div className="pt-3 flex gap-4 text-xs text-slate-400">
               <Link href="/team" className="hover:text-gold-light underline">
-                লেখক ও গবেষক পরিচিতি
+                লেখক পরিচিতি
               </Link>
               <Link href="/track" className="hover:text-gold-light underline">
                 অর্ডার ট্র্যাক করুন
-              </Link>
-              <Link href="/admin" className="hover:text-gold-light underline">
-                অ্যাডমিন প্যানেল
               </Link>
             </div>
           </div>

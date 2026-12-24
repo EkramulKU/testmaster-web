@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAdminActor } from "@/lib/auth";
 import { ensureSchema, getSql } from "@/lib/db";
+import { sanitizeRichTextHtml } from "@/lib/rich-text";
 
 export const dynamic = "force-dynamic";
 
@@ -62,7 +63,10 @@ export async function PATCH(
     const fullName =
       body.full_name === undefined ? prev.full_name : String(body.full_name).trim();
     const role = body.role === undefined ? prev.role : String(body.role).trim();
-    const bio = body.bio === undefined ? prev.bio : String(body.bio).trim();
+    const bio =
+      body.bio === undefined
+        ? prev.bio
+        : sanitizeRichTextHtml(String(body.bio).trim());
     const requestedImageUrl =
       body.image_url === undefined ? undefined : String(body.image_url).trim();
     const sortOrder =
@@ -78,7 +82,7 @@ export async function PATCH(
       !fullName ||
       fullName.length > 160 ||
       role.length > 160 ||
-      bio.length > 5000 ||
+      bio.length > 50000 ||
       !Number.isInteger(sortOrder) ||
       sortOrder < 0
     ) {

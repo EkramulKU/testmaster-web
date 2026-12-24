@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAdminActor } from "@/lib/auth";
 import { ensureSchema, getSql } from "@/lib/db";
+import { sanitizeRichTextHtml } from "@/lib/rich-text";
 
 export const dynamic = "force-dynamic";
 
@@ -28,14 +29,14 @@ export async function POST(req: NextRequest) {
       typeof personTypeValue === "string" ? personTypeValue : "";
     const fullName = String(formData.get("full_name") || "").trim();
     const role = String(formData.get("role") || "").trim();
-    const bio = String(formData.get("bio") || "").trim();
+    const bio = sanitizeRichTextHtml(String(formData.get("bio") || "").trim());
     const imageUrl = String(formData.get("image_url") || "").trim();
     const sortOrder = Number(formData.get("sort_order") || 0);
 
     if (!["author", "researcher"].includes(personType)) {
       return NextResponse.json({ error: "পরিচিতির ধরন সঠিক নয়।" }, { status: 400 });
     }
-    if (!fullName || fullName.length > 160 || role.length > 160 || bio.length > 5000) {
+    if (!fullName || fullName.length > 160 || role.length > 160 || bio.length > 50000) {
       return NextResponse.json({ error: "নাম ও পরিচিতির তথ্য যাচাই করুন।" }, { status: 400 });
     }
     if (!isValidImageUrl(imageUrl)) {

@@ -44,6 +44,7 @@ import {
   ORDER_STATUS_META,
   PAYMENT_STATUS_META,
 } from "@/lib/utils";
+import RichTextEditor from "@/components/RichTextEditor";
 
 interface DashboardStats {
   totalOrders: number;
@@ -743,6 +744,26 @@ export default function AdminDashboard() {
       )
     );
     showToast("সাব-অ্যাডমিন অ্যাকাউন্ট নিষ্ক্রিয় হয়েছে।");
+  }
+
+  async function deleteAccountPermanently(user: SubadminAccount) {
+    if (
+      !confirm(
+        `সতর্কতা: "${user.username}" অ্যাকাউন্টটি স্থায়ীভাবে মুছে ফেলা হবে। আপনি কি নিশ্চিত?`
+      )
+    ) {
+      return;
+    }
+    const res = await fetch(`/api/admin/subadmins/${user.id}?permanent=true`, {
+      method: "DELETE",
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      showToast(data.error || "অ্যাকাউন্ট মুছে ফেলা যায়নি।");
+      return;
+    }
+    setSubadmins((current) => current.filter((item) => item.id !== user.id));
+    showToast(`${user.username} স্থায়ীভাবে মুছে ফেলা হয়েছে।`);
   }
 
   const filteredOrders = orders;
@@ -1609,16 +1630,16 @@ export default function AdminDashboard() {
                   {newPersonImage ? ` নির্বাচিত: ${newPersonImage.name}` : ""}
                 </p>
                 {newPerson.person_type === "author" && (
-                  <textarea
-                    rows={4}
-                    maxLength={5000}
-                    value={newPerson.bio}
-                    onChange={(e) =>
-                      setNewPerson({ ...newPerson, bio: e.target.value })
-                    }
-                    placeholder="লেখকের বিস্তারিত পরিচিতি"
-                    className="rounded-lg border border-slate-300 px-3.5 py-2 text-sm md:col-span-2"
-                  />
+                  <div className="md:col-span-2 space-y-1.5">
+                    <label className="block text-xs font-bold text-slate-600">
+                      লেখকের বিস্তারিত পরিচিতি (MS Word-এর মতো ফরম্যাটিং)
+                    </label>
+                    <RichTextEditor
+                      value={newPerson.bio}
+                      onChange={(html) => setNewPerson({ ...newPerson, bio: html })}
+                      placeholder="লেখকের বিস্তারিত পরিচিতি লিখুন — Bold, Color, Highlight, Link, List ইত্যাদি ব্যবহার করতে পারবেন"
+                    />
+                  </div>
                 )}
               </div>
               <button
@@ -1954,7 +1975,7 @@ export default function AdminDashboard() {
                         <button
                           type="button"
                           onClick={() => void deactivateSubadmin(user)}
-                          className="rounded-lg bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100"
+                          className="rounded-lg bg-slate-100 border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-200"
                         >
                           নিষ্ক্রিয় করুন
                         </button>
@@ -1963,9 +1984,20 @@ export default function AdminDashboard() {
                       <button
                         type="button"
                         onClick={() => void reactivateAccount(user)}
-                        className="rounded-lg bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100"
+                        className="rounded-lg bg-emerald-50 border border-emerald-200 px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100"
                       >
                         পুনরায় সক্রিয়
+                      </button>
+                    )}
+                    {user.id !== actor?.id && (
+                      <button
+                        type="button"
+                        onClick={() => void deleteAccountPermanently(user)}
+                        className="rounded-lg bg-red-50 border border-red-200 px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100 inline-flex items-center gap-1"
+                        title="স্থায়ীভাবে মুছুন"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        মুছুন
                       </button>
                     )}
                   </div>
@@ -2135,16 +2167,19 @@ export default function AdminDashboard() {
                 />
                 প্রদর্শনের ক্রম
               </label>
-              <textarea
-                rows={5}
-                maxLength={5000}
-                value={personEditDraft.bio}
-                onChange={(e) =>
-                  setPersonEditDraft({ ...personEditDraft, bio: e.target.value })
-                }
-                placeholder="বিস্তারিত পরিচিতি"
-                className="rounded-lg border border-slate-300 px-3.5 py-2 text-sm md:col-span-2"
-              />
+              <div className="md:col-span-2 space-y-1.5">
+                <label className="block text-xs font-bold text-slate-600">
+                  বিস্তারিত পরিচিতি (MS Word-এর মতো ফরম্যাটিং)
+                </label>
+                <RichTextEditor
+                  value={personEditDraft.bio}
+                  onChange={(html) =>
+                    setPersonEditDraft({ ...personEditDraft, bio: html })
+                  }
+                  placeholder="বিস্তারিত পরিচিতি লিখুন..."
+                  minHeight="240px"
+                />
+              </div>
             </div>
             <p className="text-xs text-slate-500">
               JPG/PNG/WebP ছবি সর্বোচ্চ ২ MB। নতুন ফাইল দিলে আগের ছবির বদলে সেটি ব্যবহৃত হবে.

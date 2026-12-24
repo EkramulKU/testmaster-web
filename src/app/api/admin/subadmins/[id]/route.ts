@@ -159,7 +159,7 @@ export async function PATCH(
 }
 
 export async function DELETE(
-  _req: NextRequest,
+  req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   const actor = await getAdminActor();
@@ -171,13 +171,43 @@ export async function DELETE(
     const { id } = await params;
     if (id === actor.id) {
       return NextResponse.json(
-        { error: "নিজের অ্যাকাউন্ট নিষ্ক্রিয় করা যাবে না।" },
+        { error: "নিজের অ্যাকাউন্ট নিষ্ক্রিয় বা মুছে ফেলা যাবে না।" },
         { status: 400 }
       );
     }
 
+    const permanent = req.nextUrl.searchParams.get("permanent") === "true";
+
     await ensureSchema();
     const sql = getSql();
+
+    if (permanent) {
+      const rows = await sql`
+        WITH removed AS (
+          DELETE FROM admin_users
+          WHERE id = ${id}
+          RETURNING id, username, role
+        ),
+        logged AS (
+          INSERT INTO admin_activity (
+            actor_id, actor_username, actor_role, action, entity_type, entity_id, details
+          )
+          SELECT
+            ${actor.id}, ${actor.username}, ${actor.role}, 'deleted',
+            CASE WHEN removed.role = 'superadmin' THEN 'admin' ELSE 'subadmin' END,
+            removed.id,
+            jsonb_build_object('username', removed.username, 'role', removed.role)
+          FROM removed
+          RETURNING id
+        )
+        SELECT id FROM removed
+      `;
+      if (!rows[0]) {
+        return NextResponse.json({ error: "অ্যাকাউন্ট পাওয়া যায়নি।" }, { status: 404 });
+      }
+      return NextResponse.json({ ok: true, deleted: true });
+    }
+
     const rows = await sql`
       WITH disabled AS (
         UPDATE admin_users
@@ -206,7 +236,7 @@ export async function DELETE(
   } catch (error) {
     console.error("DELETE /api/admin/subadmins/[id] error:", error);
     return NextResponse.json(
-      { error: "অ্যাকাউন্ট নিষ্ক্রিয় করা যায়নি।" },
+      { error: "অ্যাকাউন্ট পরিবর্তন করা যায়নি।" },
       { status: 500 }
     );
   }
