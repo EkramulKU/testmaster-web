@@ -46,7 +46,7 @@ export function hashSubadminPassword(password: string): string {
   return `${salt.toString("hex")}:${hash.toString("hex")}`;
 }
 
-function verifySubadminPassword(password: string, passwordHash: string): boolean {
+export function verifySubadminPassword(password: string, passwordHash: string): boolean {
   const [saltHex, hashHex] = passwordHash.split(":");
   if (!saltHex || !hashHex || !/^[a-f0-9]+$/i.test(saltHex + hashHex)) {
     return false;
@@ -119,7 +119,7 @@ export async function authenticateAdmin(
   await ensureSchema();
   const sql = getSql();
   const rows = await sql`
-    SELECT id, username, password_hash, can_add_videos, can_add_samples
+    SELECT id, username, password_hash, role, can_add_videos, can_add_samples
     FROM admin_users
     WHERE LOWER(username) = LOWER(${username}) AND is_active = TRUE
     LIMIT 1
@@ -128,13 +128,15 @@ export async function authenticateAdmin(
   if (!account || !verifySubadminPassword(password, String(account.password_hash))) {
     return null;
   }
+  const role: AdminActor["role"] =
+    account.role === "superadmin" ? "superadmin" : "subadmin";
   return {
     id: String(account.id),
     username: String(account.username),
-    role: "subadmin",
+    role,
     canManageOrders: true,
-    canAddVideos: Boolean(account.can_add_videos),
-    canAddSamples: Boolean(account.can_add_samples),
+    canAddVideos: role === "superadmin" ? true : Boolean(account.can_add_videos),
+    canAddSamples: role === "superadmin" ? true : Boolean(account.can_add_samples),
   };
 }
 
@@ -185,24 +187,26 @@ export async function getAdminActor(): Promise<AdminActor | null> {
     };
   }
 
-  if (payload.role !== "subadmin") return null;
+  if (payload.id === "root") return null;
   await ensureSchema();
   const sql = getSql();
   const rows = await sql`
-    SELECT id, username, can_add_videos, can_add_samples
+    SELECT id, username, role, can_add_videos, can_add_samples
     FROM admin_users
     WHERE id = ${payload.id} AND is_active = TRUE
   `;
   const account = rows[0];
   if (!account || String(account.username) !== payload.username) return null;
 
+  const role: AdminActor["role"] =
+    account.role === "superadmin" ? "superadmin" : "subadmin";
   return {
     id: String(account.id),
     username: String(account.username),
-    role: "subadmin",
+    role,
     canManageOrders: true,
-    canAddVideos: Boolean(account.can_add_videos),
-    canAddSamples: Boolean(account.can_add_samples),
+    canAddVideos: role === "superadmin" ? true : Boolean(account.can_add_videos),
+    canAddSamples: role === "superadmin" ? true : Boolean(account.can_add_samples),
   };
 }
 

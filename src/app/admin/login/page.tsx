@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { Loader2, Lock, ShieldCheck } from "lucide-react";
+import { HelpCircle, KeyRound, Loader2, Lock, ShieldCheck, X } from "lucide-react";
 
 export default function AdminLoginPage() {
   const router = useRouter();
@@ -11,6 +11,7 @@ export default function AdminLoginPage() {
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [showResetHelp, setShowResetHelp] = useState(false);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -63,9 +64,19 @@ export default function AdminLoginPage() {
             />
           </div>
           <div>
-            <label className="block text-sm font-semibold text-navy mb-1">
-              পাসওয়ার্ড
-            </label>
+            <div className="flex items-center justify-between mb-1">
+              <label className="block text-sm font-semibold text-navy">
+                পাসওয়ার্ড
+              </label>
+              <button
+                type="button"
+                onClick={() => setShowResetHelp(true)}
+                className="text-xs font-medium text-burgundy hover:underline inline-flex items-center gap-1"
+              >
+                <HelpCircle className="w-3.5 h-3.5" />
+                পাসওয়ার্ড ভুলে গেছেন?
+              </button>
+            </div>
             <input
               type="password"
               required
@@ -105,6 +116,70 @@ export default function AdminLoginPage() {
           </Link>
         </div>
       </div>
+
+      {showResetHelp && (
+        <div
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setShowResetHelp(false)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md bg-white rounded-2xl shadow-2xl border border-gold/40 p-6 space-y-4"
+          >
+            <div className="flex items-start justify-between gap-3 border-b border-slate-200 pb-3">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-lg bg-gold/20 text-navy flex items-center justify-center">
+                  <KeyRound className="w-5 h-5" />
+                </div>
+                <h2 className="font-bold text-lg text-navy">পাসওয়ার্ড রিসেট সহায়তা</h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowResetHelp(false)}
+                className="text-slate-400 hover:text-navy p-1"
+                aria-label="বন্ধ করুন"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="space-y-3 text-sm text-slate-700">
+              <div className="rounded-xl bg-cream border border-gold/30 p-3.5">
+                <h3 className="font-bold text-navy mb-1">
+                  অ্যাডমিন / সাব-অ্যাডমিন অ্যাকাউন্ট
+                </h3>
+                <p className="text-xs leading-relaxed">
+                  প্রধান অ্যাডমিনের (Super Admin) সাথে যোগাযোগ করুন। তিনি অ্যাডমিন প্যানেলের{" "}
+                  <strong>“অ্যাডমিন ও সাব-অ্যাডমিন”</strong> ট্যাবে গিয়ে আপনার নামের পাশে{" "}
+                  <strong>“পাসওয়ার্ড রিসেট”</strong> বাটনে ক্লিক করে সাথে সাথে নতুন পাসওয়ার্ড
+                  সেট করে দিতে পারবেন।
+                </p>
+              </div>
+
+              <div className="rounded-xl bg-slate-50 border border-slate-200 p-3.5">
+                <h3 className="font-bold text-navy mb-1">
+                  প্রধান অ্যাডমিন (Root Admin)
+                </h3>
+                <p className="text-xs leading-relaxed">
+                  নিরাপত্তার কারণে প্রধান অ্যাডমিনের পাসওয়ার্ড{" "}
+                  <code className="bg-slate-200 px-1 rounded">.env.local</code> (লোকাল) অথবা{" "}
+                  <strong>Vercel → Settings → Environment Variables</strong>-এর{" "}
+                  <code className="bg-slate-200 px-1 rounded">ADMIN_PASSWORD</code> পরিবর্তন
+                  করে <strong>Redeploy</strong> করলে সাথে সাথে নতুন পাসওয়ার্ড চালু হয়ে যাবে।
+                </p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setShowResetHelp(false)}
+              className="w-full bg-navy hover:bg-navy-light text-white font-bold py-2.5 rounded-xl text-sm transition"
+            >
+              বুঝেছি
+            </button>
+          </div>
+        </div>
+      )}
     </main>
   );
 }

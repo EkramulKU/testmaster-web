@@ -117,6 +117,7 @@ export interface AdminActor {
 export interface SubadminAccount {
   id: string;
   username: string;
+  role: "superadmin" | "subadmin";
   can_add_videos: boolean;
   can_add_samples: boolean;
   is_active: boolean;

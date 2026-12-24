@@ -46,6 +46,7 @@ export async function ensureSchema(): Promise<void> {
       id TEXT PRIMARY KEY,
       username TEXT NOT NULL,
       password_hash TEXT NOT NULL,
+      role TEXT NOT NULL DEFAULT 'subadmin' CHECK (role IN ('superadmin', 'subadmin')),
       can_add_videos BOOLEAN NOT NULL DEFAULT FALSE,
       can_add_samples BOOLEAN NOT NULL DEFAULT FALSE,
       is_active BOOLEAN NOT NULL DEFAULT TRUE,
@@ -54,6 +55,7 @@ export async function ensureSchema(): Promise<void> {
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
   `;
+  await sql`ALTER TABLE admin_users ADD COLUMN IF NOT EXISTS role TEXT NOT NULL DEFAULT 'subadmin'`;
   await sql`
     CREATE UNIQUE INDEX IF NOT EXISTS idx_admin_users_username_lower
     ON admin_users (LOWER(username))

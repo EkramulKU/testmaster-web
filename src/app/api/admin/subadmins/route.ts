@@ -15,9 +15,9 @@ export async function GET() {
     await ensureSchema();
     const sql = getSql();
     const users = await sql`
-      SELECT id, username, can_add_videos, can_add_samples, is_active, created_at
+      SELECT id, username, role, can_add_videos, can_add_samples, is_active, created_at
       FROM admin_users
-      ORDER BY created_at DESC
+      ORDER BY role ASC, created_at DESC
     `;
     return NextResponse.json({ users });
   } catch (error) {
@@ -39,8 +39,9 @@ export async function POST(req: NextRequest) {
     const body = await req.json();
     const username = String(body.username || "").trim();
     const password = String(body.password || "");
-    const canAddVideos = body.can_add_videos === true;
-    const canAddSamples = body.can_add_samples === true;
+    const role = body.role === "superadmin" ? "superadmin" : "subadmin";
+    const canAddVideos = role === "superadmin" ? true : body.can_add_videos === true;
+    const canAddSamples = role === "superadmin" ? true : body.can_add_samples === true;
     if (!/^[a-zA-Z0-9._-]{3,32}$/.test(username)) {
       return NextResponse.json(
         { error: "ইউজারনেম ৩–৩২ অক্ষরের হতে হবে; ইংরেজি অক্ষর, সংখ্যা, ডট, _ বা - ব্যবহার করুন।" },
@@ -67,24 +68,26 @@ export async function POST(req: NextRequest) {
     const sql = getSql();
     const id = randomUUID();
     const passwordHash = hashSubadminPassword(password);
+    const entityType = role === "superadmin" ? "admin" : "subadmin";
     const users = await sql`
       WITH created AS (
         INSERT INTO admin_users (
-          id, username, password_hash, can_add_videos, can_add_samples, created_by
+          id, username, password_hash, role, can_add_videos, can_add_samples, created_by
         )
         VALUES (
-          ${id}, ${username}, ${passwordHash}, ${canAddVideos}, ${canAddSamples}, ${actor.id}
+          ${id}, ${username}, ${passwordHash}, ${role}, ${canAddVideos}, ${canAddSamples}, ${actor.id}
         )
-        RETURNING id, username, can_add_videos, can_add_samples, is_active, created_at
+        RETURNING id, username, role, can_add_videos, can_add_samples, is_active, created_at
       ),
       logged AS (
         INSERT INTO admin_activity (
           actor_id, actor_username, actor_role, action, entity_type, entity_id, details
         )
         SELECT
-          ${actor.id}, ${actor.username}, ${actor.role}, 'create', 'subadmin', created.id,
+          ${actor.id}, ${actor.username}, ${actor.role}, 'create', ${entityType}, created.id,
           jsonb_build_object(
             'username', created.username,
+            'role', created.role,
             'can_add_videos', created.can_add_videos,
             'can_add_samples', created.can_add_samples
           )

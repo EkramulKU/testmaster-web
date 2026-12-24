@@ -403,6 +403,8 @@ export default async function PublicationPage({
           <SamplePagesGallery
             samples={samples}
             downloadEnabled={settings.sample_pdf_download_enabled}
+            bookTitle={settings.title}
+            coverImageUrl={settings.cover_image_url}
           />
         </div>
 

@@ -11,6 +11,7 @@ import {
   EyeOff,
   ExternalLink,
   FileText,
+  KeyRound,
   Loader2,
   LogOut,
   Package,
@@ -20,6 +21,7 @@ import {
   Save,
   Search,
   Settings,
+  ShieldCheck,
   Trash2,
   Users,
   Video,
@@ -85,8 +87,17 @@ export default function AdminDashboard() {
   const [newSubadmin, setNewSubadmin] = useState({
     username: "",
     password: "",
+    role: "subadmin" as "subadmin" | "superadmin",
     can_add_videos: false,
     can_add_samples: false,
+  });
+  const [resetTarget, setResetTarget] = useState<SubadminAccount | null>(null);
+  const [resetPassword, setResetPassword] = useState("");
+  const [showChangePassword, setShowChangePassword] = useState(false);
+  const [passwordDraft, setPasswordDraft] = useState({
+    current_password: "",
+    new_password: "",
+    confirm_password: "",
   });
 
   // Order filters & selected order modal
@@ -473,10 +484,15 @@ export default function AdminDashboard() {
       setNewSubadmin({
         username: "",
         password: "",
+        role: "subadmin",
         can_add_videos: false,
         can_add_samples: false,
       });
-      showToast("সাব-অ্যাডমিন তৈরি হয়েছে।");
+      showToast(
+        newSubadmin.role === "superadmin"
+          ? "নতুন প্রধান অ্যাডমিন তৈরি হয়েছে।"
+          : "সাব-অ্যাডমিন তৈরি হয়েছে।"
+      );
       const response = await fetch("/api/admin/subadmins");
       const refreshed = await response.json();
       if (response.ok) setSubadmins(refreshed.users || []);
@@ -490,19 +506,93 @@ export default function AdminDashboard() {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
+        role: patch.role ?? user.role,
         can_add_videos: patch.can_add_videos ?? user.can_add_videos,
         can_add_samples: patch.can_add_samples ?? user.can_add_samples,
       }),
     });
     const data = await res.json();
     if (!res.ok) {
-      showToast(data.error || "সাব-অ্যাডমিনের অনুমতি আপডেট করা যায়নি।");
+      showToast(data.error || "অনুমতি আপডেট করা যায়নি।");
       return;
     }
     setSubadmins((current) =>
       current.map((item) => (item.id === user.id ? data.user : item))
     );
     showToast("অনুমতি আপডেট হয়েছে।");
+  }
+
+  async function handleResetUserPassword(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!resetTarget) return;
+    setSaving(true);
+    try {
+      const res = await fetch(`/api/admin/subadmins/${resetTarget.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ new_password: resetPassword }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showToast(data.error || "পাসওয়ার্ড রিসেট করা যায়নি।");
+        return;
+      }
+      setResetTarget(null);
+      setResetPassword("");
+      showToast(`${data.user.username}-এর পাসওয়ার্ড রিসেট হয়েছে।`);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function reactivateAccount(user: SubadminAccount) {
+    const res = await fetch(`/api/admin/subadmins/${user.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ is_active: true }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      showToast(data.error || "অ্যাকাউন্ট সক্রিয় করা যায়নি।");
+      return;
+    }
+    setSubadmins((current) =>
+      current.map((item) => (item.id === user.id ? data.user : item))
+    );
+    showToast(`${user.username} পুনরায় সক্রিয় হয়েছে।`);
+  }
+
+  async function handleChangeOwnPassword(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (passwordDraft.new_password !== passwordDraft.confirm_password) {
+      showToast("নতুন পাসওয়ার্ড দুটি মিলছে না।");
+      return;
+    }
+    setSaving(true);
+    try {
+      const res = await fetch("/api/admin/password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          current_password: passwordDraft.current_password,
+          new_password: passwordDraft.new_password,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showToast(data.error || "পাসওয়ার্ড পরিবর্তন করা যায়নি।");
+        return;
+      }
+      setShowChangePassword(false);
+      setPasswordDraft({
+        current_password: "",
+        new_password: "",
+        confirm_password: "",
+      });
+      showToast("আপনার পাসওয়ার্ড সফলভাবে পরিবর্তিত হয়েছে।");
+    } finally {
+      setSaving(false);
+    }
   }
 
   async function deactivateSubadmin(user: SubadminAccount) {
@@ -528,7 +618,7 @@ export default function AdminDashboard() {
     { key: "samples" as TabKey, label: "নমুনা PDF", icon: FileText, visible: actor?.role === "superadmin" || actor?.canAddSamples === true },
     { key: "people" as TabKey, label: "লেখক ও গবেষক", icon: Users, visible: actor?.role === "superadmin" },
     { key: "videos" as TabKey, label: "ভিডিও গ্যালারি", icon: Video, visible: actor?.role === "superadmin" || actor?.canAddVideos === true },
-    { key: "subadmins" as TabKey, label: "সাব-অ্যাডমিন", icon: Users, visible: actor?.role === "superadmin" },
+    { key: "subadmins" as TabKey, label: "অ্যাডমিন ও সাব-অ্যাডমিন", icon: ShieldCheck, visible: actor?.role === "superadmin" },
     { key: "activity" as TabKey, label: "অ্যাক্টিভিটি লগ", icon: FileText, visible: actor?.role === "superadmin" },
   ].filter((item) => item.visible);
 
@@ -560,6 +650,22 @@ export default function AdminDashboard() {
           </div>
 
           <div className="flex items-center gap-2 sm:gap-3">
+            <button
+              type="button"
+              onClick={() => {
+                setPasswordDraft({
+                  current_password: "",
+                  new_password: "",
+                  confirm_password: "",
+                });
+                setShowChangePassword(true);
+              }}
+              className="text-xs bg-white/10 hover:bg-white/20 px-3 py-2 rounded-lg inline-flex items-center gap-1.5"
+              title="পাসওয়ার্ড পরিবর্তন করুন"
+            >
+              <KeyRound className="w-3.5 h-3.5 text-gold-light" />
+              <span className="hidden sm:inline">পাসওয়ার্ড</span>
+            </button>
             <button
               type="button"
               onClick={loadData}
@@ -1556,8 +1662,11 @@ export default function AdminDashboard() {
               onSubmit={createSubadmin}
               className="space-y-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm"
             >
-              <h3 className="font-bold text-navy">নতুন সাব-অ্যাডমিন তৈরি করুন</h3>
-              <div className="grid gap-4 md:grid-cols-2">
+              <h3 className="font-bold text-navy flex items-center gap-2">
+                <ShieldCheck className="w-5 h-5 text-gold" />
+                নতুন অ্যাডমিন বা সাব-অ্যাডমিন তৈরি করুন
+              </h3>
+              <div className="grid gap-4 md:grid-cols-3">
                 <input
                   required
                   minLength={3}
@@ -1576,71 +1685,153 @@ export default function AdminDashboard() {
                   placeholder="পাসওয়ার্ড (কমপক্ষে ১০ অক্ষর)"
                   className="rounded-lg border border-slate-300 px-3.5 py-2 text-sm"
                 />
+                <select
+                  value={newSubadmin.role}
+                  onChange={(e) => {
+                    const role = e.target.value === "superadmin" ? "superadmin" : "subadmin";
+                    setNewSubadmin({
+                      ...newSubadmin,
+                      role,
+                      can_add_samples: role === "superadmin" ? true : newSubadmin.can_add_samples,
+                      can_add_videos: role === "superadmin" ? true : newSubadmin.can_add_videos,
+                    });
+                  }}
+                  className="rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium"
+                >
+                  <option value="subadmin">সাব-অ্যাডমিন (সীমিত অনুমতি)</option>
+                  <option value="superadmin">প্রধান অ্যাডমিন (পূর্ণ অনুমতি)</option>
+                </select>
               </div>
-              <div className="flex flex-wrap gap-5">
-                <label className="flex items-center gap-2 text-sm">
-                  <input
-                    type="checkbox"
-                    checked={newSubadmin.can_add_samples}
-                    onChange={(e) => setNewSubadmin({ ...newSubadmin, can_add_samples: e.target.checked })}
-                  />
-                  নমুনা PDF যোগ করতে পারবে
-                </label>
-                <label className="flex items-center gap-2 text-sm">
-                  <input
-                    type="checkbox"
-                    checked={newSubadmin.can_add_videos}
-                    onChange={(e) => setNewSubadmin({ ...newSubadmin, can_add_videos: e.target.checked })}
-                  />
-                  ভিডিও যোগ করতে পারবে
-                </label>
-              </div>
+              {newSubadmin.role === "subadmin" ? (
+                <div className="flex flex-wrap gap-5">
+                  <label className="flex items-center gap-2 text-sm">
+                    <input
+                      type="checkbox"
+                      checked={newSubadmin.can_add_samples}
+                      onChange={(e) => setNewSubadmin({ ...newSubadmin, can_add_samples: e.target.checked })}
+                    />
+                    নমুনা PDF যোগ করতে পারবে
+                  </label>
+                  <label className="flex items-center gap-2 text-sm">
+                    <input
+                      type="checkbox"
+                      checked={newSubadmin.can_add_videos}
+                      onChange={(e) => setNewSubadmin({ ...newSubadmin, can_add_videos: e.target.checked })}
+                    />
+                    ভিডিও যোগ করতে পারবে
+                  </label>
+                </div>
+              ) : (
+                <p className="rounded-lg border border-gold/40 bg-cream px-3.5 py-2 text-xs text-navy">
+                  প্রধান অ্যাডমিন (Admin) অর্ডার, বই সেটিংস, নমুনা PDF, লেখক/গবেষক, ভিডিও, অন্যান্য অ্যাডমিন/সাব-অ্যাডমিন ও অ্যাক্টিভিটি লগ—সবকিছু নিয়ন্ত্রণ করতে পারবে।
+                </p>
+              )}
               <p className="text-xs text-slate-500">
-                সব সাব-অ্যাডমিন অর্ডার আপডেট করতে পারবে; অন্য ব্যবস্থাপনা কেবল প্রধান অ্যাডমিনের জন্য।
+                পাসওয়ার্ড ভুলে গেলে আপনি নিচের তালিকা থেকে যেকোনো সময় নতুন পাসওয়ার্ড রিসেট করে দিতে পারবেন।
               </p>
               <button
                 type="submit"
                 disabled={saving}
-                className="rounded-xl bg-navy px-5 py-2.5 text-sm font-bold text-white"
+                className="rounded-xl bg-navy hover:bg-navy-light px-5 py-2.5 text-sm font-bold text-white inline-flex items-center gap-2"
               >
-                সাব-অ্যাডমিন তৈরি করুন
+                {saving && <Loader2 className="w-4 h-4 animate-spin" />}
+                {newSubadmin.role === "superadmin" ? "অ্যাডমিন তৈরি করুন" : "সাব-অ্যাডমিন তৈরি করুন"}
               </button>
             </form>
             <div className="space-y-3">
               {subadmins.map((user) => (
                 <div key={user.id} className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-slate-200 bg-white p-4">
                   <div>
-                    <p className="font-bold text-navy">{user.username}</p>
-                    <p className="text-xs text-slate-500">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="font-bold text-navy">{user.username}</p>
+                      <span
+                        className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                          user.role === "superadmin"
+                            ? "bg-navy text-gold-light"
+                            : "bg-slate-100 text-slate-700"
+                        }`}
+                      >
+                        {user.role === "superadmin" ? "প্রধান অ্যাডমিন" : "সাব-অ্যাডমিন"}
+                      </span>
+                      {!user.is_active && (
+                        <span className="rounded-full bg-red-50 px-2 py-0.5 text-[11px] font-semibold text-red-700">
+                          নিষ্ক্রিয়
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-xs text-slate-500 mt-0.5">
                       {user.is_active ? "সক্রিয়" : "নিষ্ক্রিয়"} · তৈরি {formatDateTime(user.created_at)}
                     </p>
                   </div>
-                  <div className="flex flex-wrap items-center gap-4">
-                    <label className="flex items-center gap-2 text-xs">
-                      <input
-                        type="checkbox"
-                        checked={user.can_add_samples}
-                        disabled={!user.is_active}
-                        onChange={(e) => void updateSubadmin(user, { can_add_samples: e.target.checked })}
-                      />
-                      PDF যোগ
-                    </label>
-                    <label className="flex items-center gap-2 text-xs">
-                      <input
-                        type="checkbox"
-                        checked={user.can_add_videos}
-                        disabled={!user.is_active}
-                        onChange={(e) => void updateSubadmin(user, { can_add_videos: e.target.checked })}
-                      />
-                      ভিডিও যোগ
-                    </label>
-                    {user.is_active && (
+                  <div className="flex flex-wrap items-center gap-3">
+                    {user.is_active && user.id !== actor?.id && (
+                      <select
+                        value={user.role}
+                        onChange={(e) => {
+                          const nextRole =
+                            e.target.value === "superadmin" ? "superadmin" : "subadmin";
+                          void updateSubadmin(user, {
+                            role: nextRole,
+                            can_add_samples: nextRole === "superadmin" ? true : user.can_add_samples,
+                            can_add_videos: nextRole === "superadmin" ? true : user.can_add_videos,
+                          });
+                        }}
+                        className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium"
+                      >
+                        <option value="subadmin">সাব-অ্যাডমিন</option>
+                        <option value="superadmin">প্রধান অ্যাডমিন</option>
+                      </select>
+                    )}
+                    {user.role === "subadmin" && (
+                      <>
+                        <label className="flex items-center gap-1.5 text-xs">
+                          <input
+                            type="checkbox"
+                            checked={user.can_add_samples}
+                            disabled={!user.is_active}
+                            onChange={(e) => void updateSubadmin(user, { can_add_samples: e.target.checked })}
+                          />
+                          PDF যোগ
+                        </label>
+                        <label className="flex items-center gap-1.5 text-xs">
+                          <input
+                            type="checkbox"
+                            checked={user.can_add_videos}
+                            disabled={!user.is_active}
+                            onChange={(e) => void updateSubadmin(user, { can_add_videos: e.target.checked })}
+                          />
+                          ভিডিও যোগ
+                        </label>
+                      </>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setResetTarget(user);
+                        setResetPassword("");
+                      }}
+                      className="rounded-lg bg-amber-50 border border-amber-200 px-3 py-1.5 text-xs font-semibold text-amber-800 hover:bg-amber-100 inline-flex items-center gap-1"
+                    >
+                      <KeyRound className="w-3.5 h-3.5" />
+                      পাসওয়ার্ড রিসেট
+                    </button>
+                    {user.is_active ? (
+                      user.id !== actor?.id && (
+                        <button
+                          type="button"
+                          onClick={() => void deactivateSubadmin(user)}
+                          className="rounded-lg bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100"
+                        >
+                          নিষ্ক্রিয় করুন
+                        </button>
+                      )
+                    ) : (
                       <button
                         type="button"
-                        onClick={() => void deactivateSubadmin(user)}
-                        className="rounded-lg bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700"
+                        onClick={() => void reactivateAccount(user)}
+                        className="rounded-lg bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100"
                       >
-                        নিষ্ক্রিয় করুন
+                        পুনরায় সক্রিয়
                       </button>
                     )}
                   </div>
@@ -1648,7 +1839,7 @@ export default function AdminDashboard() {
               ))}
               {subadmins.length === 0 && (
                 <p className="rounded-xl border border-slate-200 bg-white p-6 text-center text-sm text-slate-500">
-                  এখনো কোনো সাব-অ্যাডমিন তৈরি করা হয়নি।
+                  এখনো কোনো অ্যাডমিন বা সাব-অ্যাডমিন তৈরি করা হয়নি।
                 </p>
               )}
             </div>
@@ -2005,6 +2196,171 @@ export default function AdminDashboard() {
                 {saving && <Loader2 className="w-4 h-4 animate-spin" />}
                 সংরক্ষণ করুন
               </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* PASSWORD RESET MODAL (SUPERADMIN FOR DB ACCOUNTS) */}
+      {resetTarget && (
+        <div
+          className="fixed inset-0 z-50 bg-navy-dark/70 flex items-center justify-center p-4"
+          onClick={() => setResetTarget(null)}
+        >
+          <form
+            onSubmit={handleResetUserPassword}
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4"
+          >
+            <div className="flex items-center justify-between border-b border-slate-200 pb-3">
+              <h3 className="font-bold text-lg text-navy inline-flex items-center gap-2">
+                <KeyRound className="w-5 h-5 text-gold" />
+                পাসওয়ার্ড রিসেট — {resetTarget.username}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setResetTarget(null)}
+                className="text-slate-400 hover:text-navy text-xl font-bold"
+              >
+                ×
+              </button>
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-slate-600 mb-1">
+                নতুন পাসওয়ার্ড (কমপক্ষে ১০ অক্ষর)
+              </label>
+              <input
+                type="password"
+                required
+                minLength={10}
+                maxLength={200}
+                value={resetPassword}
+                onChange={(e) => setResetPassword(e.target.value)}
+                placeholder="নতুন শক্তিশালী পাসওয়ার্ড লিখুন"
+                className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-sm"
+              />
+            </div>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setResetTarget(null)}
+                className="px-4 py-2 rounded-xl border border-slate-300 text-sm font-semibold"
+              >
+                বাতিল
+              </button>
+              <button
+                type="submit"
+                disabled={saving}
+                className="px-5 py-2 rounded-xl bg-navy text-white text-sm font-bold hover:bg-navy-light inline-flex items-center gap-2"
+              >
+                {saving && <Loader2 className="w-4 h-4 animate-spin" />}
+                রিসেট করুন
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* CHANGE OWN PASSWORD MODAL */}
+      {showChangePassword && (
+        <div
+          className="fixed inset-0 z-50 bg-navy-dark/70 flex items-center justify-center p-4"
+          onClick={() => setShowChangePassword(false)}
+        >
+          <form
+            onSubmit={handleChangeOwnPassword}
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4"
+          >
+            <div className="flex items-center justify-between border-b border-slate-200 pb-3">
+              <h3 className="font-bold text-lg text-navy inline-flex items-center gap-2">
+                <KeyRound className="w-5 h-5 text-gold" />
+                নিজের পাসওয়ার্ড পরিবর্তন
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShowChangePassword(false)}
+                className="text-slate-400 hover:text-navy text-xl font-bold"
+              >
+                ×
+              </button>
+            </div>
+            {actor?.id === "root" ? (
+              <div className="rounded-xl bg-cream border border-gold/40 p-4 text-sm text-navy leading-relaxed">
+                প্রধান অ্যাডমিনের (Root) পাসওয়ার্ড নিরাপত্তার জন্য কোডে বা ডেটাবেসে সংরক্ষিত থাকে না।
+                পাসওয়ার্ড পরিবর্তন করতে <strong>.env.local</strong> (লোকাল) অথবা{" "}
+                <strong>Vercel → Settings → Environment Variables</strong>-এ গিয়ে{" "}
+                <code className="bg-slate-200 px-1 rounded">ADMIN_PASSWORD</code> আপডেট করে{" "}
+                <strong>Redeploy</strong> করুন।
+              </div>
+            ) : (
+              <div className="space-y-3">
+                <div>
+                  <label className="block text-xs font-bold text-slate-600 mb-1">
+                    বর্তমান পাসওয়ার্ড
+                  </label>
+                  <input
+                    type="password"
+                    required
+                    value={passwordDraft.current_password}
+                    onChange={(e) =>
+                      setPasswordDraft({ ...passwordDraft, current_password: e.target.value })
+                    }
+                    className="w-full px-3.5 py-2 rounded-lg border border-slate-300 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-600 mb-1">
+                    নতুন পাসওয়ার্ড (কমপক্ষে ১০ অক্ষর)
+                  </label>
+                  <input
+                    type="password"
+                    required
+                    minLength={10}
+                    maxLength={200}
+                    value={passwordDraft.new_password}
+                    onChange={(e) =>
+                      setPasswordDraft({ ...passwordDraft, new_password: e.target.value })
+                    }
+                    className="w-full px-3.5 py-2 rounded-lg border border-slate-300 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-600 mb-1">
+                    নতুন পাসওয়ার্ড আবার লিখুন
+                  </label>
+                  <input
+                    type="password"
+                    required
+                    minLength={10}
+                    maxLength={200}
+                    value={passwordDraft.confirm_password}
+                    onChange={(e) =>
+                      setPasswordDraft({ ...passwordDraft, confirm_password: e.target.value })
+                    }
+                    className="w-full px-3.5 py-2 rounded-lg border border-slate-300 text-sm"
+                  />
+                </div>
+              </div>
+            )}
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setShowChangePassword(false)}
+                className="px-4 py-2 rounded-xl border border-slate-300 text-sm font-semibold"
+              >
+                বন্ধ করুন
+              </button>
+              {actor?.id !== "root" && (
+                <button
+                  type="submit"
+                  disabled={saving}
+                  className="px-5 py-2 rounded-xl bg-navy text-white text-sm font-bold hover:bg-navy-light inline-flex items-center gap-2"
+                >
+                  {saving && <Loader2 className="w-4 h-4 animate-spin" />}
+                  পরিবর্তন করুন
+                </button>
+              )}
             </div>
           </form>
         </div>
