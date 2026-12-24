@@ -8,11 +8,11 @@ import {
   Download,
   FileText,
   Layers,
-  Loader2,
   Sparkles,
   X,
 } from "lucide-react";
 import type { SamplePdf } from "@/lib/types";
+import CanvasPdfViewer from "@/components/CanvasPdfViewer";
 
 export default function SamplePagesGallery({
   samples,
@@ -26,22 +26,8 @@ export default function SamplePagesGallery({
   coverImageUrl?: string;
 }) {
   const [modalOpen, setModalOpen] = useState(false);
-  const [pdfAsset, setPdfAsset] = useState<{ key: string; url: string } | null>(
-    null
-  );
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
 
   const totalPages = samples.reduce((total, sample) => total + sample.page_count, 0);
-  const sampleKey = samples.map((s) => s.id).join(",");
-  const currentPdfUrl = pdfAsset?.key === sampleKey ? pdfAsset.url : "";
-
-  useEffect(
-    () => () => {
-      if (pdfAsset?.url) URL.revokeObjectURL(pdfAsset.url);
-    },
-    [pdfAsset]
-  );
 
   useEffect(() => {
     if (!modalOpen) return;
@@ -56,30 +42,6 @@ export default function SamplePagesGallery({
       window.removeEventListener("keydown", onKeyDown);
     };
   }, [modalOpen]);
-
-  async function openReader() {
-    setModalOpen(true);
-    setError("");
-    if (currentPdfUrl) return;
-
-    setLoading(true);
-    try {
-      const response = await fetch("/api/public/samples/merged");
-      if (!response.ok) {
-        throw new Error("Sample PDF could not be loaded.");
-      }
-      const objectUrl = URL.createObjectURL(await response.blob());
-      setPdfAsset((prev) => {
-        if (prev?.url) URL.revokeObjectURL(prev.url);
-        return { key: sampleKey, url: objectUrl };
-      });
-    } catch (caught) {
-      console.error("Could not open sample PDF:", caught);
-      setError("নমুনা PDF খোলা যায়নি। কিছুক্ষণ পর আবার চেষ্টা করুন।");
-    } finally {
-      setLoading(false);
-    }
-  }
 
   return (
     <section
@@ -120,7 +82,7 @@ export default function SamplePagesGallery({
               <div className="flex flex-col items-center justify-center shrink-0">
                 <button
                   type="button"
-                  onClick={openReader}
+                  onClick={() => setModalOpen(true)}
                   className="group relative focus:outline-none focus-visible:ring-4 focus-visible:ring-gold/60 rounded-xl"
                   style={{ perspective: "1200px" }}
                   aria-label={`${bookTitle} নমুনা পৃষ্ঠা খুলুন`}
@@ -187,15 +149,10 @@ export default function SamplePagesGallery({
                 <div className="flex flex-wrap items-center justify-center md:justify-start gap-3 pt-1">
                   <button
                     type="button"
-                    onClick={openReader}
-                    disabled={loading}
-                    className="inline-flex items-center justify-center gap-2 rounded-xl bg-navy hover:bg-navy-light px-6 py-3 text-sm font-bold text-white shadow-lg shadow-navy/20 transition disabled:opacity-60"
+                    onClick={() => setModalOpen(true)}
+                    className="inline-flex items-center justify-center gap-2 rounded-xl bg-navy hover:bg-navy-light px-6 py-3 text-sm font-bold text-white shadow-lg shadow-navy/20 transition"
                   >
-                    {loading ? (
-                      <Loader2 className="h-4 w-4 animate-spin text-gold-light" />
-                    ) : (
-                      <BookOpen className="h-4 w-4 text-gold-light" />
-                    )}
+                    <BookOpen className="h-4 w-4 text-gold-light" />
                     নমুনা পড়ুন
                   </button>
 
@@ -216,17 +173,17 @@ export default function SamplePagesGallery({
         )}
       </div>
 
-      {/* FULL-SCREEN INTERACTIVE BOOK READER MODAL */}
+      {/* FULL-SCREEN CROSS-BROWSER CANVAS PDF READER MODAL */}
       {modalOpen && (
         <div
-          className="fixed inset-0 z-50 bg-navy-dark/85 backdrop-blur-sm flex flex-col p-2 sm:p-5"
+          className="fixed inset-0 z-50 bg-navy-dark/85 backdrop-blur-sm flex flex-col p-2 sm:p-4"
           onClick={() => setModalOpen(false)}
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="flex flex-col flex-1 w-full max-w-6xl mx-auto overflow-hidden rounded-2xl border border-gold/40 bg-white shadow-2xl"
+            className="flex flex-col flex-1 w-full max-w-5xl mx-auto overflow-hidden rounded-2xl border border-gold/40 bg-white shadow-2xl"
           >
-            <div className="flex flex-wrap items-center justify-between gap-3 bg-navy px-4 sm:px-6 py-3 text-white border-b border-gold/30">
+            <div className="flex flex-wrap items-center justify-between gap-2 bg-navy px-4 sm:px-5 py-3 text-white border-b border-gold/30 shrink-0">
               <div className="flex items-center gap-3 min-w-0">
                 <div className="w-8 h-8 rounded-lg bg-gold/20 border border-gold/60 flex items-center justify-center text-gold-light shrink-0">
                   <BookOpen className="w-4 h-4" />
@@ -264,27 +221,11 @@ export default function SamplePagesGallery({
               </div>
             </div>
 
-            <div className="relative flex-1 bg-slate-100 min-h-[65vh]">
-              {loading && (
-                <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-white/90 z-10">
-                  <Loader2 className="h-9 w-9 animate-spin text-navy" />
-                  <p className="text-sm font-semibold text-navy">
-                    নমুনা পৃষ্ঠা লোড হচ্ছে...
-                  </p>
-                </div>
-              )}
-              {error && (
-                <div className="p-10 text-center text-sm font-medium text-red-700">
-                  {error}
-                </div>
-              )}
-              {currentPdfUrl && !error && (
-                <iframe
-                  src={`${currentPdfUrl}#toolbar=${downloadEnabled ? 1 : 0}&navpanes=0`}
-                  title={`${bookTitle} নমুনা PDF`}
-                  className="h-full min-h-[65vh] w-full bg-slate-100"
-                />
-              )}
+            <div className="flex-1 min-h-0 overflow-hidden">
+              <CanvasPdfViewer
+                src="/api/public/samples/merged"
+                downloadEnabled={downloadEnabled}
+              />
             </div>
           </div>
         </div>
