@@ -251,7 +251,7 @@ export async function ensureSchema(): Promise<void> {
         tracking_code = CASE
           WHEN tracking_code ~* '^TM-[A-F0-9]{20}$' THEN UPPER(tracking_code)
           WHEN order_number ~* '^TM-[A-F0-9]{20}$' THEN UPPER(order_number)
-          ELSE 'TM-' || UPPER(SUBSTRING(MD5(id::text), 1, 20))
+          ELSE 'TM-' || UPPER(SUBSTRING(MD5(id), 1, 20))
         END,
         order_number = COALESCE(NULLIF(BTRIM(order_number), ''), tracking_code),
         district = COALESCE(district, ''),
@@ -294,7 +294,7 @@ export async function ensureSchema(): Promise<void> {
     SET
       tracking_code = COALESCE(
         NULLIF(BTRIM(tracking_code), ''),
-        'TM-' || UPPER(SUBSTRING(MD5(id::text), 1, 20))
+        'TM-' || UPPER(SUBSTRING(MD5(id), 1, 20))
       ),
       order_number = COALESCE(NULLIF(BTRIM(order_number), ''), tracking_code),
       status = CASE WHEN order_status = 'packed' THEN 'confirmed' ELSE order_status END,
