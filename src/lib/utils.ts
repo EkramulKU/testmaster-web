@@ -4,26 +4,61 @@ export function normalizePhone(phone: string): string {
   return phone.replace(/[\s\-()]/g, "").trim();
 }
 
-export function toYoutubeEmbedUrl(url: string): string | null {
+export function isLocalStaticAsset(src: string | undefined | null): boolean {
+  if (!src) return false;
+  return (
+    src.startsWith("/") &&
+    !src.startsWith("//") &&
+    !src.startsWith("/api/")
+  );
+}
+
+export function extractYoutubeVideoId(url: string): string | null {
   if (!url) return null;
   const trimmed = url.trim();
   try {
     const parsed = new URL(trimmed);
     const host = parsed.hostname.replace(/^www\./, "");
+    let id: string | null = null;
     if (host === "youtu.be") {
-      const id = parsed.pathname.slice(1).split("/")[0];
-      return id ? `https://www.youtube.com/embed/${id}` : null;
-    }
-    if (host === "youtube.com" || host === "m.youtube.com") {
+      id = parsed.pathname.slice(1).split("/")[0] || null;
+    } else if (
+      host === "youtube.com" ||
+      host === "m.youtube.com" ||
+      host === "youtube-nocookie.com"
+    ) {
       if (parsed.pathname.startsWith("/embed/")) {
-        return trimmed;
+        id = parsed.pathname.split("/")[2] || null;
+      } else if (parsed.pathname.startsWith("/shorts/")) {
+        id = parsed.pathname.split("/")[2] || null;
+      } else {
+        id = parsed.searchParams.get("v");
       }
-      if (parsed.pathname.startsWith("/shorts/")) {
-        const id = parsed.pathname.split("/")[2];
-        return id ? `https://www.youtube.com/embed/${id}` : null;
-      }
-      const v = parsed.searchParams.get("v");
-      if (v) return `https://www.youtube.com/embed/${v}`;
+    }
+    if (id && /^[a-zA-Z0-9_-]{6,20}$/.test(id)) {
+      return id;
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+export function toYoutubeEmbedUrl(url: string): string | null {
+  const videoId = extractYoutubeVideoId(url);
+  if (videoId) {
+    return `https://www.youtube.com/embed/${videoId}`;
+  }
+  if (!url) return null;
+  const trimmed = url.trim();
+  try {
+    const parsed = new URL(trimmed);
+    const host = parsed.hostname.replace(/^www\./, "");
+    if (
+      (host === "youtube.com" || host === "m.youtube.com") &&
+      parsed.pathname.startsWith("/embed/")
+    ) {
+      return trimmed;
     }
   } catch {
     return null;

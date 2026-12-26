@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAdminActor } from "@/lib/auth";
-import { ensureSchema, getSql } from "@/lib/db";
+import { ensureSchema, getSql, revalidatePublicBookData } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
 
@@ -52,7 +52,7 @@ export async function PUT(req: NextRequest) {
         facebook_group_url = ${String(b.facebook_group_url || "").trim()},
         telegram_url = ${String(b.telegram_url || "").trim()},
         description = ${String(b.description || "").trim()},
-        cover_image_url = ${String(b.cover_image_url || "/samples/cover-title.jpg").trim()},
+        cover_image_url = ${String(b.cover_image_url || "/samples/cover-title1.jpg").trim()},
         stock_status = ${stockStatus},
         sample_pdf_download_enabled = ${b.sample_pdf_download_enabled === true},
         updated_at = NOW()
@@ -60,6 +60,7 @@ export async function PUT(req: NextRequest) {
       RETURNING *
     `;
 
+    revalidatePublicBookData();
     return NextResponse.json({ settings: updated[0] });
   } catch (err) {
     console.error("PUT /api/admin/settings error:", err);

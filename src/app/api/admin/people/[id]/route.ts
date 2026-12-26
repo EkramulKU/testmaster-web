@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAdminActor } from "@/lib/auth";
-import { ensureSchema, getSql } from "@/lib/db";
+import { ensureSchema, getSql, revalidatePublicBookData } from "@/lib/db";
 import { sanitizeRichTextHtml } from "@/lib/rich-text";
 
 export const dynamic = "force-dynamic";
@@ -155,6 +155,7 @@ export async function PATCH(
         sort_order, is_active, created_at
     `;
     const person = updated[0];
+    revalidatePublicBookData();
     return NextResponse.json({
       person: {
         ...person,
@@ -191,6 +192,7 @@ export async function DELETE(
       SET is_active = FALSE
       WHERE id = ${personId}
     `;
+    revalidatePublicBookData();
     return NextResponse.json({ ok: true });
   } catch (error) {
     console.error("DELETE /api/admin/people/[id] error:", error);

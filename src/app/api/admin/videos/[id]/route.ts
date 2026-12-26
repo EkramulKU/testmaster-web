@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAdminActor } from "@/lib/auth";
-import { ensureSchema, getSql } from "@/lib/db";
+import { ensureSchema, getSql, revalidatePublicBookData } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
 
@@ -40,6 +40,7 @@ export async function PATCH(
       WHERE id = ${videoId}
       RETURNING *
     `;
+    revalidatePublicBookData();
     return NextResponse.json({ video: updated[0] });
   } catch (err) {
     console.error("PATCH /api/admin/videos/[id] error:", err);
@@ -64,6 +65,7 @@ export async function DELETE(
       return NextResponse.json({ error: "অবৈধ ভিডিও আইডি।" }, { status: 400 });
     }
     await sql`DELETE FROM videos WHERE id = ${id.trim()}`;
+    revalidatePublicBookData();
     return NextResponse.json({ ok: true });
   } catch (err) {
     console.error("DELETE /api/admin/videos/[id] error:", err);

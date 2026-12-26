@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAdminActor } from "@/lib/auth";
-import { ensureSchema, getSql } from "@/lib/db";
+import { ensureSchema, getSql, revalidatePublicBookData } from "@/lib/db";
 import { sanitizeRichTextHtml } from "@/lib/rich-text";
 
 export const dynamic = "force-dynamic";
@@ -91,6 +91,7 @@ export async function POST(req: NextRequest) {
         sort_order, is_active, created_at
     `;
     const person = rows[0];
+    revalidatePublicBookData();
     return NextResponse.json(
       {
         person: {

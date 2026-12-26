@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import Image from "next/image";
 import {
@@ -8,17 +9,33 @@ import {
   Download,
   FileText,
   Layers,
+  Loader2,
   Sparkles,
   X,
 } from "lucide-react";
 import type { SamplePdf } from "@/lib/types";
-import CanvasPdfViewer from "@/components/CanvasPdfViewer";
+import { isLocalStaticAsset } from "@/lib/utils";
+
+const CanvasPdfViewer = dynamic(
+  () => import("@/components/CanvasPdfViewer"),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="flex h-full min-h-[55vh] flex-col items-center justify-center gap-3 bg-slate-200/80">
+        <Loader2 className="h-9 w-9 animate-spin text-navy" />
+        <p className="text-sm font-semibold text-navy">
+          পিডিএফ রিডার প্রস্তুত হচ্ছে...
+        </p>
+      </div>
+    ),
+  }
+);
 
 export default function SamplePagesGallery({
   samples,
   downloadEnabled,
   bookTitle = "Bank Analytical Skills",
-  coverImageUrl = "/samples/cover-title.jpg",
+  coverImageUrl = "/samples/cover-title1.jpg",
 }: {
   samples: SamplePdf[];
   downloadEnabled: boolean;
@@ -28,6 +45,13 @@ export default function SamplePagesGallery({
   const [modalOpen, setModalOpen] = useState(false);
 
   const totalPages = samples.reduce((total, sample) => total + sample.page_count, 0);
+  const resolvedCover = coverImageUrl || "/samples/cover-title1.jpg";
+  const samplesVersion = samples
+    .map((s) => `${s.id}-${s.sort_order}-${s.page_count}`)
+    .join("_");
+  const mergedPdfSrc = samplesVersion
+    ? `/api/public/samples/merged?v=${encodeURIComponent(samplesVersion)}`
+    : "/api/public/samples/merged";
 
   useEffect(() => {
     if (!modalOpen) return;
@@ -107,10 +131,11 @@ export default function SamplePagesGallery({
 
                     <div className="relative h-full w-full overflow-hidden rounded-l-sm rounded-r-xl border border-gold/50 bg-navy shadow-2xl">
                       <Image
-                        src={coverImageUrl || "/samples/cover-title.jpg"}
+                        src={resolvedCover}
                         alt={`${bookTitle} কভার`}
                         fill
                         sizes="(max-width: 640px) 220px, 255px"
+                        unoptimized={!isLocalStaticAsset(resolvedCover)}
                         className="object-cover"
                       />
                       <div className="pointer-events-none absolute inset-y-0 left-0 w-7 bg-gradient-to-r from-black/55 via-black/20 to-transparent" />
@@ -223,7 +248,7 @@ export default function SamplePagesGallery({
 
             <div className="flex-1 min-h-0 overflow-hidden">
               <CanvasPdfViewer
-                src="/api/public/samples/merged"
+                src={mergedPdfSrc}
                 downloadEnabled={downloadEnabled}
               />
             </div>

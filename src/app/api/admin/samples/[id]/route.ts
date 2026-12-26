@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAdminActor } from "@/lib/auth";
-import { ensureSchema, getSql } from "@/lib/db";
+import { ensureSchema, getSql, revalidatePublicBookData } from "@/lib/db";
+import { clearMergedSamplePdfCache } from "@/lib/sample-pdf";
 
 export const dynamic = "force-dynamic";
 
@@ -42,6 +43,8 @@ export async function PATCH(
       WHERE id = ${sampleId}
       RETURNING id, title, caption, filename, page_count, sort_order, is_active, created_at
     `;
+    clearMergedSamplePdfCache();
+    revalidatePublicBookData();
     return NextResponse.json({ sample: updated[0] });
   } catch (err) {
     console.error("PATCH /api/admin/samples/[id] error:", err);
@@ -70,6 +73,8 @@ export async function DELETE(
       return NextResponse.json({ error: "অবৈধ নমুনা আইডি।" }, { status: 400 });
     }
     await sql`DELETE FROM sample_pdfs WHERE id = ${sampleId}`;
+    clearMergedSamplePdfCache();
+    revalidatePublicBookData();
     return NextResponse.json({ ok: true });
   } catch (err) {
     console.error("DELETE /api/admin/samples/[id] error:", err);

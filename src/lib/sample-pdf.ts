@@ -1,5 +1,40 @@
 import { degrees, PDFDocument, rgb, StandardFonts } from "pdf-lib";
 
+interface MergedPdfCacheEntry {
+  signature: string;
+  etag: string;
+  bytes: Uint8Array;
+}
+
+const globalForPdfCache = globalThis as unknown as {
+  __tmMergedPdfCache?: MergedPdfCacheEntry | null;
+};
+
+export function getMergedSamplePdfCache(
+  signature: string
+): MergedPdfCacheEntry | null {
+  const entry = globalForPdfCache.__tmMergedPdfCache;
+  if (entry && entry.signature === signature) {
+    return entry;
+  }
+  return null;
+}
+
+export function setMergedSamplePdfCache(
+  signature: string,
+  etag: string,
+  bytes: Uint8Array
+): void {
+  // Guard memory in serverless environments (cache merged PDFs up to 12 MB)
+  if (bytes.byteLength <= 12 * 1024 * 1024) {
+    globalForPdfCache.__tmMergedPdfCache = { signature, etag, bytes };
+  }
+}
+
+export function clearMergedSamplePdfCache(): void {
+  globalForPdfCache.__tmMergedPdfCache = null;
+}
+
 export async function mergeWithTestMasterWatermark(
   pdfSources: Uint8Array[]
 ): Promise<Uint8Array> {

@@ -1,7 +1,7 @@
 import { randomUUID } from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { getAdminActor } from "@/lib/auth";
-import { ensureSchema, getSql } from "@/lib/db";
+import { ensureSchema, getSql, revalidatePublicBookData } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
 
@@ -54,6 +54,7 @@ export async function POST(req: NextRequest) {
       )
       SELECT * FROM created
     `;
+    revalidatePublicBookData();
     return NextResponse.json({ video: rows[0] }, { status: 201 });
   } catch (err) {
     console.error("POST /api/admin/videos error:", err);

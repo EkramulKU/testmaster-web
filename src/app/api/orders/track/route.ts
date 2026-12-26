@@ -59,13 +59,24 @@ export async function GET(req: NextRequest) {
 
     const orderRows = await sql`
       SELECT
-        id, tracking_code, customer_name, district, delivery_zone,
-        quantity, unit_price, delivery_charge, total_amount,
-        payment_method, payment_status, order_status,
-        courier_name, courier_tracking_no, admin_note,
-        created_at, updated_at
-      FROM orders
-      WHERE UPPER(tracking_code) = ${code} AND phone = ${phone}
+        o.id, o.tracking_code, o.customer_name, o.district, o.delivery_zone,
+        o.quantity, o.unit_price, o.delivery_charge, o.total_amount,
+        o.payment_method, o.payment_status, o.order_status,
+        o.courier_name, o.courier_tracking_no, o.admin_note,
+        o.created_at, o.updated_at,
+        COALESCE(
+          (
+            SELECT json_agg(row_to_json(h) ORDER BY h.created_at DESC)
+            FROM (
+              SELECT id, order_id, status, note, created_at
+              FROM order_status_history
+              WHERE order_id = o.id
+            ) h
+          ),
+          '[]'::json
+        ) AS history
+      FROM orders o
+      WHERE o.tracking_code = ${code} AND o.phone = ${phone}
       LIMIT 1
     `;
 
@@ -76,13 +87,7 @@ export async function GET(req: NextRequest) {
       );
     }
 
-    const order = orderRows[0];
-    const history = await sql`
-      SELECT id, order_id, status, note, created_at
-      FROM order_status_history
-      WHERE order_id = ${order.id}
-      ORDER BY created_at DESC
-    `;
+    const { history, ...order } = orderRows[0];
 
     return NextResponse.json({ order, history });
   } catch (err) {

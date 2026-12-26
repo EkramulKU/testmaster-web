@@ -31,10 +31,34 @@ function PdfPageCanvas({
   zoom: number;
   allowContextMenu: boolean;
 }) {
+  const wrapperRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const [shouldRender, setShouldRender] = useState(pageNumber <= 2);
   const [rendered, setRendered] = useState(false);
 
+  // Lazy-activate pages beyond page 2 when approaching viewport
   useEffect(() => {
+    if (shouldRender) return;
+    const el = wrapperRef.current;
+    if (!el || typeof IntersectionObserver === "undefined") {
+      setShouldRender(true);
+      return;
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          setShouldRender(true);
+          observer.disconnect();
+        }
+      },
+      { rootMargin: "650px 0px" }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [shouldRender]);
+
+  useEffect(() => {
+    if (!shouldRender) return;
     let cancelled = false;
     let renderTask: { promise: Promise<void>; cancel: () => void } | null = null;
 
@@ -83,12 +107,21 @@ function PdfPageCanvas({
         }
       }
     };
-  }, [pdfDoc, pageNumber, containerWidth, zoom]);
+  }, [pdfDoc, pageNumber, containerWidth, zoom, shouldRender]);
+
+  const placeholderWidth = Math.max(260, Math.min(920, (containerWidth || 720) - 24)) * zoom;
+  const placeholderHeight = Math.round(placeholderWidth * 1.414);
 
   return (
-    <div className="relative flex flex-col items-center">
+    <div ref={wrapperRef} className="relative flex flex-col items-center w-full">
       {!rendered && (
-        <div className="flex h-72 w-full max-w-[720px] items-center justify-center rounded-xl border border-slate-200 bg-white">
+        <div
+          style={{
+            width: `${Math.floor(placeholderWidth)}px`,
+            height: `${placeholderHeight}px`,
+          }}
+          className="flex max-w-full items-center justify-center rounded-xl border border-slate-200 bg-white"
+        >
           <Loader2 className="h-6 w-6 animate-spin text-navy" />
         </div>
       )}

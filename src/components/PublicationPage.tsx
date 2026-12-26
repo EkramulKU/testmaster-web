@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import Image from "next/image";
+import { connection } from "next/server";
 import {
   Award,
   BookOpen,
@@ -18,9 +19,7 @@ import VideoShowcase from "@/components/VideoShowcase";
 import OrderSection from "@/components/OrderSection";
 import TrackOrderClient from "@/components/TrackOrderClient";
 import { getPublicBookData } from "@/lib/db";
-import { formatTaka } from "@/lib/utils";
-
-export const dynamic = "force-dynamic";
+import { formatTaka, isLocalStaticAsset } from "@/lib/utils";
 
 const BOOK_PARTS = [
   {
@@ -109,6 +108,7 @@ export default async function PublicationPage({
   try {
     data = await getPublicBookData();
   } catch (err) {
+    await connection();
     console.error("Publication page data load failed:", err);
     return (
       <main className="min-h-screen flex items-center justify-center p-6 bg-cream">
@@ -241,7 +241,9 @@ export default async function PublicationPage({
                     alt={settings.title}
                     width={350}
                     height={525}
-                    unoptimized
+                    preload
+                    sizes="(max-width: 640px) 320px, 350px"
+                    unoptimized={!isLocalStaticAsset(settings.cover_image_url)}
                     className="w-full h-auto block"
                   />
                 </div>

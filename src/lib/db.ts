@@ -1,4 +1,8 @@
-import { neon } from "@neondatabase/serverless";
+import fs from "fs";
+import path from "path";
+import { cache } from "react";
+import { revalidatePath, revalidateTag, unstable_cache } from "next/cache";
+import { neon, type NeonQueryFunction } from "@neondatabase/serverless";
 import type {
   BookSettings,
   PublicationPerson,
@@ -6,7 +10,14 @@ import type {
   VideoItem,
 } from "./types";
 
+export const PUBLIC_BOOK_CACHE_TAG = "public-book-data";
+const CURRENT_SCHEMA_MIGRATION = "schema_v2_perf_ready";
+const DEFAULT_COVER_IMAGE = "/samples/cover-title1.jpg";
+
 let schemaReady = false;
+let schemaPromise: Promise<void> | null = null;
+let cachedSqlUrl = "";
+let cachedSqlClient: NeonQueryFunction<false, false> | null = null;
 
 export function getSql() {
   const url = process.env.DATABASE_URL;
@@ -15,12 +26,41 @@ export function getSql() {
       "DATABASE_URL এনভায়রনমেন্ট ভেরিয়েবল সেট করা হয়নি। Neon ডেটাবেসের কানেকশন স্ট্রিং যোগ করুন।"
     );
   }
-  return neon(url);
+  if (!cachedSqlClient || cachedSqlUrl !== url) {
+    cachedSqlClient = neon(url);
+    cachedSqlUrl = url;
+  }
+  return cachedSqlClient;
 }
 
 export async function ensureSchema(): Promise<void> {
   if (schemaReady) return;
+  if (schemaPromise) return schemaPromise;
+
+  schemaPromise = runEnsureSchema().finally(() => {
+    schemaPromise = null;
+  });
+  return schemaPromise;
+}
+
+async function runEnsureSchema(): Promise<void> {
+  if (schemaReady) return;
   const sql = getSql();
+
+  try {
+    const readyRows = await sql`
+      SELECT 1
+      FROM testmaster_schema_migrations
+      WHERE migration_key = ${CURRENT_SCHEMA_MIGRATION}
+      LIMIT 1
+    `;
+    if (readyRows.length > 0) {
+      schemaReady = true;
+      return;
+    }
+  } catch {
+    // Migration table does not exist yet on a brand-new database; continue full setup.
+  }
   const legacyOrderSchemaRows = await sql`
     SELECT EXISTS (
       SELECT 1
@@ -486,36 +526,153 @@ export async function ensureSchema(): Promise<void> {
     ON CONFLICT DO NOTHING
   `;
 
+  await sql`CREATE INDEX IF NOT EXISTS idx_orders_created_at ON orders (created_at DESC)`;
+  await sql`CREATE INDEX IF NOT EXISTS idx_orders_status_created ON orders (order_status, created_at DESC)`;
+  await sql`CREATE INDEX IF NOT EXISTS idx_orders_phone ON orders (phone)`;
+  await sql`CREATE INDEX IF NOT EXISTS idx_order_history_order_id ON order_status_history (order_id, created_at DESC)`;
+  await sql`CREATE INDEX IF NOT EXISTS idx_sample_pdfs_active_sort ON sample_pdfs (is_active, sort_order ASC, id ASC)`;
+  await sql`CREATE INDEX IF NOT EXISTS idx_videos_active_sort ON videos (is_active, sort_order ASC, id ASC)`;
+  await sql`CREATE INDEX IF NOT EXISTS idx_people_active_sort ON publication_people (is_active, person_type ASC, sort_order ASC, id ASC)`;
+
+  await sql`
+    INSERT INTO testmaster_schema_migrations (migration_key)
+    VALUES (${CURRENT_SCHEMA_MIGRATION})
+    ON CONFLICT (migration_key) DO NOTHING
+  `;
+
   schemaReady = true;
 }
 
-export async function getPublicBookData(): Promise<{
+function resolveCoverImageUrl(rawUrl: string | undefined | null): string {
+  const trimmed = (rawUrl || "").trim();
+  if (!trimmed) return DEFAULT_COVER_IMAGE;
+  if (
+    trimmed.startsWith("/") &&
+    !trimmed.startsWith("//") &&
+    !trimmed.startsWith("/api/")
+  ) {
+    const cleanRelative = trimmed.split("?")[0].replace(/^\/+/, "");
+    const diskPath = path.join(process.cwd(), "public", cleanRelative);
+    if (!fs.existsSync(diskPath)) {
+      return DEFAULT_COVER_IMAGE;
+    }
+  }
+  return trimmed;
+}
+
+async function queryPublicBookSnapshot(): Promise<{
+  settings: BookSettings;
+  samples: SamplePdf[];
+  videos: VideoItem[];
+  people: PublicationPerson[];
+} | null> {
+  const sql = getSql();
+  const rows = await sql`
+    SELECT
+      (SELECT row_to_json(s) FROM (SELECT * FROM book_settings WHERE id = 1) s) AS settings,
+      COALESCE(
+        (
+          SELECT json_agg(row_to_json(sp) ORDER BY sp.sort_order ASC, sp.id ASC)
+          FROM (
+            SELECT id, title, caption, filename, page_count, sort_order, is_active, created_at
+            FROM sample_pdfs
+            WHERE is_active = true
+          ) sp
+        ),
+        '[]'::json
+      ) AS samples,
+      COALESCE(
+        (
+          SELECT json_agg(row_to_json(v) ORDER BY v.sort_order ASC, v.id ASC)
+          FROM (
+            SELECT *
+            FROM videos
+            WHERE is_active = true
+          ) v
+        ),
+        '[]'::json
+      ) AS videos,
+      COALESCE(
+        (
+          SELECT json_agg(row_to_json(p) ORDER BY p.person_type ASC, p.sort_order ASC, p.id ASC)
+          FROM (
+            SELECT
+              id,
+              person_type,
+              full_name,
+              role,
+              bio,
+              CASE
+                WHEN image_data IS NOT NULL
+                  THEN '/api/public/people/' || id::text || '/image?v=' || SUBSTR(MD5(image_data), 1, 10)
+                ELSE image_url
+              END AS image_url,
+              sort_order,
+              is_active,
+              created_at
+            FROM publication_people
+            WHERE is_active = true
+          ) p
+        ),
+        '[]'::json
+      ) AS people
+  `;
+
+  const row = rows[0];
+  if (!row?.settings) {
+    return null;
+  }
+
+  const settings = {
+    ...(row.settings as BookSettings),
+    cover_image_url: resolveCoverImageUrl(
+      (row.settings as BookSettings).cover_image_url
+    ),
+  };
+
+  return {
+    settings,
+    samples: (row.samples || []) as SamplePdf[],
+    videos: (row.videos || []) as VideoItem[],
+    people: (row.people || []) as PublicationPerson[],
+  };
+}
+
+async function fetchPublicBookDataFromDb(): Promise<{
   settings: BookSettings;
   samples: SamplePdf[];
   videos: VideoItem[];
   people: PublicationPerson[];
 }> {
-  await ensureSchema();
-  const sql = getSql();
-  const [settingsRows, sampleRows, videoRows, peopleRows] = await Promise.all([
-    sql`SELECT * FROM book_settings WHERE id = 1`,
-    sql`SELECT id, title, caption, filename, page_count, sort_order, is_active, created_at FROM sample_pdfs WHERE is_active = true ORDER BY sort_order ASC, id ASC`,
-    sql`SELECT * FROM videos WHERE is_active = true ORDER BY sort_order ASC, id ASC`,
-    sql`
-      SELECT id, person_type, full_name, role, bio,
-        CASE WHEN image_data IS NOT NULL THEN '/api/public/people/' || id::text || '/image'
-          ELSE image_url END AS image_url,
-        sort_order, is_active, created_at
-      FROM publication_people
-      WHERE is_active = true
-      ORDER BY person_type ASC, sort_order ASC, id ASC
-    `,
-  ]);
+  try {
+    const snapshot = await queryPublicBookSnapshot();
+    if (snapshot) return snapshot;
+  } catch {
+    // Tables may not exist on first boot; fall through to ensureSchema().
+  }
 
-  return {
-    settings: settingsRows[0] as BookSettings,
-    samples: sampleRows as SamplePdf[],
-    videos: videoRows as VideoItem[],
-    people: peopleRows as PublicationPerson[],
-  };
+  await ensureSchema();
+  const snapshot = await queryPublicBookSnapshot();
+  if (!snapshot) {
+    throw new Error("Book settings could not be initialized.");
+  }
+  return snapshot;
+}
+
+const getCachedPublicBookData = unstable_cache(
+  async () => fetchPublicBookDataFromDb(),
+  ["public-book-data-v2"],
+  {
+    tags: [PUBLIC_BOOK_CACHE_TAG],
+    revalidate: 300,
+  }
+);
+
+export const getPublicBookData = cache(async () => {
+  return getCachedPublicBookData();
+});
+
+export function revalidatePublicBookData(): void {
+  revalidateTag(PUBLIC_BOOK_CACHE_TAG, { expire: 0 });
+  revalidatePath("/", "layout");
 }

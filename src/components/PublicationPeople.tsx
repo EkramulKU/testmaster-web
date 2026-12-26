@@ -2,6 +2,7 @@ import { BookOpen, Users } from "lucide-react";
 import Image from "next/image";
 import type { PublicationPerson } from "@/lib/types";
 import { sanitizeRichTextHtml } from "@/lib/rich-text";
+import { isLocalStaticAsset } from "@/lib/utils";
 
 export default function PublicationPeople({
   people,
@@ -71,7 +72,7 @@ export default function PublicationPeople({
                           alt={author.full_name}
                           width={420}
                           height={500}
-                          unoptimized
+                          unoptimized={!isLocalStaticAsset(author.image_url)}
                           className="aspect-[4/5] w-full object-cover object-top"
                         />
                       </div>

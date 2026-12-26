@@ -1,6 +1,7 @@
 import { PlayCircle } from "lucide-react";
 import type { VideoItem } from "@/lib/types";
-import { toYoutubeEmbedUrl } from "@/lib/utils";
+import { extractYoutubeVideoId, toYoutubeEmbedUrl } from "@/lib/utils";
+import LiteYoutubeEmbed from "@/components/LiteYoutubeEmbed";
 
 export default function VideoShowcase({ videos }: { videos: VideoItem[] }) {
   return (
@@ -39,6 +40,7 @@ export default function VideoShowcase({ videos }: { videos: VideoItem[] }) {
           >
             {videos.map((video) => {
               const embedUrl = toYoutubeEmbedUrl(video.youtube_url);
+              const videoId = extractYoutubeVideoId(video.youtube_url);
               return (
                 <div
                   key={video.id}
@@ -46,12 +48,10 @@ export default function VideoShowcase({ videos }: { videos: VideoItem[] }) {
                 >
                   <div className="aspect-video bg-navy-dark">
                     {embedUrl ? (
-                      <iframe
-                        src={embedUrl}
+                      <LiteYoutubeEmbed
+                        videoId={videoId}
+                        embedUrl={embedUrl}
                         title={video.title}
-                        className="w-full h-full"
-                        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                        allowFullScreen
                       />
                     ) : (
                       <div className="w-full h-full flex items-center justify-center text-gold-light text-sm p-4 text-center">
