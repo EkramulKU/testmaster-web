@@ -1,13 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import Image from "next/image";
-import { RotateCw } from "lucide-react";
 import { isLocalStaticAsset } from "@/lib/utils";
 
 const DEFAULT_FRONT = "/samples/book-front.webp";
 const DEFAULT_SPINE = "/samples/book-spine.webp";
-const DEFAULT_BACK = "/samples/book-back.webp";
 
 function resolveFrontCover(coverImageUrl?: string): string {
   const clean = (coverImageUrl || "").trim();
@@ -38,49 +36,171 @@ export default function Book3DCover({
   badgeText?: string;
   ctaLabel?: string;
 }) {
-  const [showBack, setShowBack] = useState(false);
+  const containerRef = useRef<HTMLDivElement>(null);
+  const [tilt, setTilt] = useState<{ ry: number; rx: number; glareX: number; glareY: number } | null>(
+    null
+  );
+
   const frontSrc = resolveFrontCover(coverImageUrl);
 
-  // Maintain exact 600:908 cover ratio and 80:600 (576-page) physical spine thickness
-  const spineDepth = compact ? 34 : 42;
+  // Physical proportions matching the 576-page thick spine (80:600 ratio)
+  const spineDepth = compact ? 36 : 46;
   const halfDepth = spineDepth / 2;
 
-  const bookTransform = showBack
-    ? "rotateY(-154deg) rotateX(3deg)"
-    : "rotateY(27deg) rotateX(3deg)";
+  // Base resting studio pose: negative rotateX reveals the ivory top paper block,
+  // positive rotateY showcases the left spine border alongside the front cover.
+  const baseRy = compact ? 25 : 27;
+  const baseRx = compact ? -5 : -6;
+  const activeRy = tilt ? tilt.ry : baseRy;
+  const activeRx = tilt ? tilt.rx : baseRx;
+  const glareX = tilt ? tilt.glareX : 68;
+  const glareY = tilt ? tilt.glareY : 22;
+
+  function handlePointerMove(e: React.PointerEvent<HTMLDivElement>) {
+    if (e.pointerType === "touch") return;
+    const el = containerRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const nx = (e.clientX - rect.left) / rect.width - 0.5; // -0.5 .. +0.5
+    const ny = (e.clientY - rect.top) / rect.height - 0.5; // -0.5 .. +0.5
+    setTilt({
+      ry: Number((baseRy - nx * 13).toFixed(2)),
+      rx: Number((baseRx + ny * 9).toFixed(2)),
+      glareX: Math.round((nx + 0.5) * 100),
+      glareY: Math.round((ny + 0.5) * 100),
+    });
+  }
+
+  function handlePointerLeave() {
+    setTilt(null);
+  }
 
   const bookBody = (
     <div
+      ref={containerRef}
+      onPointerMove={handlePointerMove}
+      onPointerLeave={handlePointerLeave}
       className={`group relative select-none ${
         compact
-          ? "w-[215px] sm:w-[245px]"
-          : "w-[255px] sm:w-[305px] lg:w-[320px]"
+          ? "w-[210px] sm:w-[238px]"
+          : "w-[252px] sm:w-[302px] lg:w-[322px]"
       } aspect-[600/908]`}
-      style={{ perspective: "1500px" }}
+      style={{ perspective: "1550px" }}
     >
-      {/* Realistic Studio Floor Shadow */}
+      {/* Ambient Studio Spotlight Halo (separates dark navy cover from dark hero background) */}
+      {!compact && (
+        <div
+          className="pointer-events-none absolute -inset-10 -z-10 rounded-full opacity-95 blur-2xl transition-opacity duration-500 group-hover:opacity-100"
+          style={{
+            background:
+              "radial-gradient(circle at 52% 48%, rgba(255, 180, 31, 0.24) 0%, rgba(92, 107, 255, 0.28) 42%, rgba(11, 16, 56, 0) 74%)",
+          }}
+        />
+      )}
+
+      {/* Multi-layered Realistic Studio Floor Contact & Drop Shadow */}
       <div
-        className="pointer-events-none absolute -bottom-6 left-1/2 h-9 w-[88%] -translate-x-1/2 rounded-full bg-black/55 blur-xl transition-all duration-500 group-hover:w-[92%] group-hover:bg-black/65"
+        className="pointer-events-none absolute -bottom-7 left-[46%] h-10 w-[94%] -translate-x-1/2 rounded-[100%] bg-black/60 blur-xl transition-all duration-500 group-hover:blur-2xl"
+      />
+      <div
+        className="pointer-events-none absolute -bottom-3.5 left-[47%] h-4 w-[78%] -translate-x-1/2 rounded-[100%] bg-black/70 blur-md"
       />
 
-      {/* 3D Preserved Book Rig */}
+      {/* 3D Book Geometry Rig */}
       <div
-        className={`relative h-full w-full transition-transform duration-700 ease-out ${
-          !showBack
-            ? "group-hover:[transform:rotateY(20deg)_rotateX(2deg)_translateY(-4px)]"
-            : ""
-        }`}
+        className="relative h-full w-full"
         style={{
           transformStyle: "preserve-3d",
-          transform: bookTransform,
+          transform: `rotateY(${activeRy}deg) rotateX(${activeRx}deg) rotateZ(-0.6deg)`,
+          transition: tilt
+            ? "transform 110ms cubic-bezier(0.22, 1, 0.36, 1)"
+            : "transform 650ms cubic-bezier(0.22, 1, 0.36, 1)",
         }}
       >
-        {/* 1. FRONT COVER FACE */}
+        {/* 1. BACK HARDCOVER BOARD (gives authentic rear overhang rim at top & bottom) */}
         <div
-          className="absolute inset-0 overflow-hidden rounded-r-[10px] rounded-l-[2px] bg-[#0C1440] border border-white/15 shadow-2xl"
+          className="absolute inset-0 rounded-r-[7px] rounded-l-[2px] bg-[#0B1238]"
+          style={{
+            transform: `translateZ(-${halfDepth}px)`,
+            boxShadow: "inset 0 1px 0 rgba(255,255,255,0.18)",
+          }}
+        />
+
+        {/* 2. TOP IVORY PAPER PAGES BLOCK (recessed 3px inside hardcover boards + headband!) */}
+        <div
+          className="absolute left-[1px] right-[4px] top-[3px] overflow-hidden"
+          style={{
+            height: `${spineDepth - 2}px`,
+            transformOrigin: "center top",
+            transform: `translateZ(-${halfDepth - 1}px) rotateX(90deg)`,
+            background:
+              "repeating-linear-gradient(0deg, #faf8f2 0px, #e6e2d6 1.2px, #fdfcf8 2.6px, #d6d1c4 3.8px)",
+            boxShadow:
+              "inset 0 0 8px rgba(15, 23, 42, 0.22), inset 4px 0 6px rgba(15, 23, 42, 0.18)",
+          }}
+        >
+          {/* Classic Gold-Striped Bookbinder Headband at the Spine Top */}
+          <div
+            className="absolute inset-y-0 left-0 w-2.5"
+            style={{
+              background:
+                "repeating-linear-gradient(0deg, #FFB41F 0px, #FFB41F 2.5px, #1B2266 2.5px, #1B2266 5px)",
+            }}
+          />
+        </div>
+
+        {/* 3. RIGHT FORE-EDGE PAPER PAGES BLOCK */}
+        <div
+          className="absolute top-[3px] bottom-[3px]"
+          style={{
+            width: `${spineDepth - 2}px`,
+            left: "calc(100% - 4px)",
+            transformOrigin: "left center",
+            transform: `translateZ(${halfDepth - 1}px) rotateY(90deg)`,
+            background:
+              "repeating-linear-gradient(90deg, #f9f7f0 0px, #e4e0d5 1.3px, #ffffff 2.6px, #d4cfc2 4px)",
+            boxShadow: "inset 0 0 10px rgba(0,0,0,0.22)",
+          }}
+        />
+
+        {/* 4. LEFT REAL SPINE FACE (fused seam-free to front cover with 0.5px overlap) */}
+        <div
+          className="absolute top-0 bottom-0 overflow-hidden rounded-l-[3px] bg-[#12163A]"
+          style={{
+            width: `${spineDepth + 1}px`,
+            left: `-${spineDepth}px`,
+            transformOrigin: "right center",
+            transform: `translateZ(${halfDepth}px) rotateY(-90deg)`,
+            boxShadow:
+              "inset 0 1px 0 rgba(255,255,255,0.25), inset 0 -1px 0 rgba(0,0,0,0.45)",
+          }}
+        >
+          <Image
+            src={DEFAULT_SPINE}
+            alt={`${title} স্পাইন`}
+            fill
+            preload={preload}
+            quality={95}
+            sizes="56px"
+            className="object-cover"
+          />
+          {/* Cylindrical Spine Specular Highlight & Edge Rounding */}
+          <div
+            className="pointer-events-none absolute inset-0"
+            style={{
+              background:
+                "linear-gradient(90deg, rgba(0,0,0,0.42) 0%, rgba(255,255,255,0.16) 24%, rgba(255,255,255,0.04) 64%, rgba(0,0,0,0.34) 96%, rgba(0,0,0,0.55) 100%)",
+            }}
+          />
+        </div>
+
+        {/* 5. FRONT HARDCOVER FACE */}
+        <div
+          className="absolute inset-0 overflow-hidden rounded-r-[8px] rounded-l-[1px] bg-[#141942]"
           style={{
             transform: `translateZ(${halfDepth}px)`,
-            backfaceVisibility: "hidden",
+            boxShadow:
+              "inset 0 1px 0 rgba(255,255,255,0.32), inset -1px 0 0 rgba(255,255,255,0.2), inset 0 -1px 0 rgba(0,0,0,0.45)",
           }}
         >
           <Image
@@ -88,18 +208,33 @@ export default function Book3DCover({
             alt={title}
             fill
             preload={preload}
+            fetchPriority={preload ? "high" : undefined}
+            quality={95}
             sizes={
               compact
-                ? "(max-width: 640px) 215px, 245px"
-                : "(max-width: 640px) 255px, 320px"
+                ? "(max-width: 640px) 210px, 240px"
+                : "(max-width: 640px) 255px, 330px"
             }
             unoptimized={!isLocalStaticAsset(frontSrc)}
             className="object-cover"
           />
-          {/* Hardcover Spine Groove Crease & Studio Specular Sheen */}
-          <div className="pointer-events-none absolute inset-y-0 left-0 w-5 bg-gradient-to-r from-black/45 via-white/10 to-transparent" />
-          <div className="pointer-events-none absolute inset-y-0 left-[7px] w-[1.5px] bg-black/35" />
-          <div className="pointer-events-none absolute inset-0 bg-gradient-to-tr from-transparent via-white/[0.03] to-white/[0.14]" />
+
+          {/* Authentic Hardcover French-Groove Binding Crease on Left Hinge */}
+          <div
+            className="pointer-events-none absolute inset-y-0 left-0 w-4"
+            style={{
+              background:
+                "linear-gradient(90deg, rgba(255,255,255,0.22) 0px, rgba(0,0,0,0.42) 2.5px, rgba(0,0,0,0.5) 5px, rgba(255,255,255,0.16) 7.5px, rgba(0,0,0,0.2) 10px, transparent 15px)",
+            }}
+          />
+
+          {/* Dynamic Softbox Specular Sheen */}
+          <div
+            className="pointer-events-none absolute inset-0 transition-opacity duration-300"
+            style={{
+              background: `radial-gradient(circle at ${glareX}% ${glareY}%, rgba(255,255,255,0.18) 0%, rgba(255,255,255,0.05) 34%, transparent 66%)`,
+            }}
+          />
 
           {badgeText && (
             <div className="absolute top-3 right-3 rounded-full bg-navy-dark/90 backdrop-blur-sm border border-gold/60 px-2.5 py-1 text-[11px] font-bold text-gold shadow">
@@ -115,92 +250,22 @@ export default function Book3DCover({
             </div>
           )}
         </div>
-
-        {/* 2. LEFT REAL SPINE FACE (Side Border from coverpic.jpeg!) */}
-        <div
-          className="absolute top-0 bottom-0 overflow-hidden bg-[#0A0F2E] border-y border-l border-white/15"
-          style={{
-            width: `${spineDepth}px`,
-            left: `-${spineDepth}px`,
-            transformOrigin: "right center",
-            transform: `translateZ(${halfDepth}px) rotateY(-90deg)`,
-          }}
-        >
-          <Image
-            src={DEFAULT_SPINE}
-            alt={`${title} স্পাইন`}
-            fill
-            preload={preload}
-            sizes="48px"
-            className="object-cover"
-          />
-          {/* Cylindrical Spine Shading for Realistic 3D Depth */}
-          <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-black/35 via-white/[0.08] to-black/30" />
-        </div>
-
-        {/* 3. RIGHT PAPER PAGES BLOCK */}
-        <div
-          className="absolute top-[3px] bottom-[3px] rounded-r-sm border-y border-slate-300"
-          style={{
-            width: `${spineDepth - 3}px`,
-            left: "calc(100% - 2px)",
-            transformOrigin: "left center",
-            transform: `translateZ(${halfDepth - 1.5}px) rotateY(90deg)`,
-            background:
-              "repeating-linear-gradient(90deg, #f8fafc 0px, #e2e8f0 1.5px, #ffffff 3px, #cbd5e1 4.5px)",
-          }}
-        />
-
-        {/* 4. BACK COVER FACE */}
-        <div
-          className="absolute inset-0 overflow-hidden rounded-l-[10px] rounded-r-[2px] bg-[#0C1440] border border-white/15 shadow-2xl"
-          style={{
-            transform: `rotateY(180deg) translateZ(${halfDepth}px)`,
-            backfaceVisibility: "hidden",
-          }}
-        >
-          <Image
-            src={DEFAULT_BACK}
-            alt={`${title} পেছনের কভার`}
-            fill
-            sizes={
-              compact
-                ? "(max-width: 640px) 215px, 245px"
-                : "(max-width: 640px) 255px, 320px"
-            }
-            className="object-cover"
-          />
-          <div className="pointer-events-none absolute inset-y-0 right-0 w-5 bg-gradient-to-l from-black/45 via-white/10 to-transparent" />
-        </div>
       </div>
     </div>
   );
 
-  return (
-    <div className="flex flex-col items-center">
-      {onClick ? (
-        <button
-          type="button"
-          onClick={onClick}
-          aria-label={`${title} নমুনা পৃষ্ঠা খুলুন`}
-          className="cursor-pointer pl-5 focus:outline-none focus-visible:ring-4 focus-visible:ring-gold/60 rounded-2xl"
-        >
-          {bookBody}
-        </button>
-      ) : (
-        <div className="pl-5">{bookBody}</div>
-      )}
+  if (onClick) {
+    return (
+      <button
+        type="button"
+        onClick={onClick}
+        aria-label={`${title} নমুনা পৃষ্ঠা খুলুন`}
+        className="cursor-pointer pl-6 pt-2 focus:outline-none focus-visible:ring-4 focus-visible:ring-gold/60 rounded-2xl"
+      >
+        {bookBody}
+      </button>
+    );
+  }
 
-      {!compact && (
-        <button
-          type="button"
-          onClick={() => setShowBack((prev) => !prev)}
-          className="mt-7 inline-flex items-center gap-1.5 rounded-full bg-white/10 hover:bg-white/20 border border-white/20 px-3.5 py-1.5 text-xs font-semibold text-gold transition active:scale-95"
-        >
-          <RotateCw className="h-3.5 w-3.5" />
-          {showBack ? "সামনের কভার দেখুন" : "ঘুরিয়ে পেছনের কভার দেখুন"}
-        </button>
-      )}
-    </div>
-  );
+  return <div className="pl-7 pt-2">{bookBody}</div>;
 }

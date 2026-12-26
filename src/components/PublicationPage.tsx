@@ -253,13 +253,13 @@ export default async function PublicationPage({
             </div>
 
             {/* 3D Book Cover Visual with Real Side Spine */}
-            <div className="lg:col-span-5 flex flex-col items-center justify-center py-2">
+            <div className="lg:col-span-5 flex flex-col items-center justify-center py-3">
               <Book3DCover
                 coverImageUrl={settings.cover_image_url}
                 title={settings.title}
                 preload
               />
-              <div className="mt-3 text-center text-xs text-[#DFE2FF]/80">
+              <div className="mt-8 text-center text-xs font-medium text-[#DFE2FF]/85">
                 {settings.edition} • মোট {settings.total_pages} পৃষ্ঠা •{" "}
                 {settings.publisher_name}
               </div>
