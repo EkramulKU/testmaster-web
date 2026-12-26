@@ -15,7 +15,8 @@ interface PdfPageProxyLike {
 interface PdfDocumentProxyLike {
   numPages: number;
   getPage: (pageNumber: number) => Promise<PdfPageProxyLike>;
-  destroy: () => Promise<void>;
+  cleanup?: () => Promise<void> | void;
+  destroy?: () => Promise<void> | void;
 }
 
 function PdfPageCanvas({
@@ -171,6 +172,7 @@ export default function CanvasPdfViewer({
   // Load PDF bytes and parse using PDF.js worker
   useEffect(() => {
     let cancelled = false;
+    let loadingTask: { promise: Promise<unknown>; destroy?: () => Promise<void> | void } | null = null;
     let loadedDoc: PdfDocumentProxyLike | null = null;
 
     async function loadPdf() {
@@ -186,9 +188,14 @@ export default function CanvasPdfViewer({
         }
         pdfjsLib.GlobalWorkerOptions.workerSrc = "/pdf.worker.min.mjs";
         const data = new Uint8Array(await response.arrayBuffer());
-        const doc = (await pdfjsLib.getDocument({ data }).promise) as unknown as PdfDocumentProxyLike;
+        loadingTask = pdfjsLib.getDocument({ data });
+        const doc = (await loadingTask.promise) as unknown as PdfDocumentProxyLike;
         if (cancelled) {
-          await doc.destroy();
+          try {
+            await loadingTask.destroy?.();
+          } catch {
+            // ignore
+          }
           return;
         }
         loadedDoc = doc;
@@ -206,8 +213,11 @@ export default function CanvasPdfViewer({
     void loadPdf();
     return () => {
       cancelled = true;
-      if (loadedDoc) {
-        void loadedDoc.destroy();
+      try {
+        void loadedDoc?.cleanup?.();
+        void loadingTask?.destroy?.();
+      } catch {
+        // ignore
       }
     };
   }, [src]);

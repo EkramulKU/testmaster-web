@@ -4,20 +4,20 @@ import { cache } from "react";
 import { revalidatePath, revalidateTag, unstable_cache } from "next/cache";
 import { neon, type NeonQueryFunction } from "@neondatabase/serverless";
 import {
-  buildDefaultPaymentMethods,
   DEFAULT_ISBN,
   normalizePaymentMethods,
 } from "./utils";
 import type {
   BookSettings,
   PublicationPerson,
+  SamplePageImage,
   SamplePdf,
   VideoItem,
 } from "./types";
 
 export const PUBLIC_BOOK_CACHE_TAG = "public-book-data";
-const CURRENT_SCHEMA_MIGRATION = "schema_v4_isbn_and_multi_payment";
-const DEFAULT_COVER_IMAGE = "/samples/cover-title1.jpg";
+const CURRENT_SCHEMA_MIGRATION = "schema_v5_webp_sample_pages";
+const DEFAULT_COVER_IMAGE = "/samples/book-front.webp";
 
 let schemaReady = false;
 let schemaPromise: Promise<void> | null = null;
@@ -202,6 +202,19 @@ async function runEnsureSchema(): Promise<void> {
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
   `;
+
+  await sql`
+    CREATE TABLE IF NOT EXISTS sample_pdf_pages (
+      id SERIAL PRIMARY KEY,
+      sample_id INTEGER NOT NULL REFERENCES sample_pdfs(id) ON DELETE CASCADE,
+      page_index INTEGER NOT NULL CHECK (page_index >= 1),
+      width INTEGER NOT NULL DEFAULT 1080,
+      height INTEGER NOT NULL DEFAULT 1528,
+      webp_data BYTEA NOT NULL,
+      UNIQUE (sample_id, page_index)
+    )
+  `;
+  await sql`CREATE INDEX IF NOT EXISTS idx_sample_pdf_pages_sample ON sample_pdf_pages (sample_id, page_index ASC)`;
 
   await sql`
     CREATE TABLE IF NOT EXISTS publication_people (
@@ -584,6 +597,7 @@ function resolveCoverImageUrl(rawUrl: string | undefined | null): string {
 async function queryPublicBookSnapshot(): Promise<{
   settings: BookSettings;
   samples: SamplePdf[];
+  samplePages: SamplePageImage[];
   videos: VideoItem[];
   people: PublicationPerson[];
 } | null> {
@@ -602,6 +616,27 @@ async function queryPublicBookSnapshot(): Promise<{
         ),
         '[]'::json
       ) AS samples,
+      COALESCE(
+        (
+          SELECT json_agg(
+            json_build_object(
+              'id', pg.id,
+              'sample_id', pg.sample_id,
+              'page_index', pg.page_index,
+              'width', pg.width,
+              'height', pg.height
+            )
+            ORDER BY pg.sort_order ASC, pg.sample_id ASC, pg.page_index ASC
+          )
+          FROM (
+            SELECT p.id, p.sample_id, p.page_index, p.width, p.height, s.sort_order
+            FROM sample_pdf_pages p
+            JOIN sample_pdfs s ON s.id = p.sample_id
+            WHERE s.is_active = true
+          ) pg
+        ),
+        '[]'::json
+      ) AS sample_pages,
       COALESCE(
         (
           SELECT json_agg(row_to_json(v) ORDER BY v.sort_order ASC, v.id ASC)
@@ -659,6 +694,7 @@ async function queryPublicBookSnapshot(): Promise<{
   return {
     settings,
     samples: (row.samples || []) as SamplePdf[],
+    samplePages: (row.sample_pages || []) as SamplePageImage[],
     videos: (row.videos || []) as VideoItem[],
     people: (row.people || []) as PublicationPerson[],
   };
@@ -667,6 +703,7 @@ async function queryPublicBookSnapshot(): Promise<{
 async function fetchPublicBookDataFromDb(): Promise<{
   settings: BookSettings;
   samples: SamplePdf[];
+  samplePages: SamplePageImage[];
   videos: VideoItem[];
   people: PublicationPerson[];
 }> {
@@ -687,7 +724,7 @@ async function fetchPublicBookDataFromDb(): Promise<{
 
 const getCachedPublicBookData = unstable_cache(
   async () => fetchPublicBookDataFromDb(),
-  ["public-book-data-v2"],
+  ["public-book-data-v3"],
   {
     tags: [PUBLIC_BOOK_CACHE_TAG],
     revalidate: 300,

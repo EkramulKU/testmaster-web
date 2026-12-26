@@ -1,6 +1,5 @@
 import { Suspense } from "react";
 import Link from "next/link";
-import Image from "next/image";
 import { connection } from "next/server";
 import {
   Award,
@@ -12,13 +11,14 @@ import {
   Send,
 } from "lucide-react";
 import Navbar from "@/components/Navbar";
+import Book3DCover from "@/components/Book3DCover";
 import SamplePagesGallery from "@/components/SamplePagesGallery";
 import PublicationPeople from "@/components/PublicationPeople";
 import VideoShowcase from "@/components/VideoShowcase";
 import OrderSection from "@/components/OrderSection";
 import TrackOrderClient from "@/components/TrackOrderClient";
 import { getPublicBookData } from "@/lib/db";
-import { formatTaka, isLocalStaticAsset } from "@/lib/utils";
+import { formatTaka } from "@/lib/utils";
 
 const BOOK_PARTS = [
   {
@@ -127,7 +127,7 @@ export default async function PublicationPage({
     );
   }
 
-  const { settings, samples, videos, people } = data;
+  const { settings, samples, samplePages, videos, people } = data;
   const orderedSections =
     focus === "home"
       ? [...HOME_SECTIONS]
@@ -252,25 +252,16 @@ export default async function PublicationPage({
               </div>
             </div>
 
-            {/* Book Cover Visual */}
-            <div className="lg:col-span-5 flex justify-center">
-              <div className="relative max-w-[320px] sm:max-w-[350px] w-full">
-                <div className="bg-[#0C1440] rounded-r-2xl rounded-l-sm overflow-hidden book-shadow border border-white/15">
-                  <Image
-                    src={settings.cover_image_url}
-                    alt={settings.title}
-                    width={350}
-                    height={525}
-                    preload
-                    sizes="(max-width: 640px) 320px, 350px"
-                    unoptimized={!isLocalStaticAsset(settings.cover_image_url)}
-                    className="w-full h-auto block"
-                  />
-                </div>
-                <div className="mt-4 text-center text-xs text-[#DFE2FF]/80">
-                  {settings.edition} • মোট {settings.total_pages} পৃষ্ঠা •{" "}
-                  {settings.publisher_name}
-                </div>
+            {/* 3D Book Cover Visual with Real Side Spine */}
+            <div className="lg:col-span-5 flex flex-col items-center justify-center py-2">
+              <Book3DCover
+                coverImageUrl={settings.cover_image_url}
+                title={settings.title}
+                preload
+              />
+              <div className="mt-3 text-center text-xs text-[#DFE2FF]/80">
+                {settings.edition} • মোট {settings.total_pages} পৃষ্ঠা •{" "}
+                {settings.publisher_name}
               </div>
             </div>
           </div>
@@ -418,6 +409,7 @@ export default async function PublicationPage({
         <div style={{ order: sectionOrder("samples") }}>
           <SamplePagesGallery
             samples={samples}
+            samplePages={samplePages}
             downloadEnabled={settings.sample_pdf_download_enabled}
             bookTitle={settings.title}
             coverImageUrl={settings.cover_image_url}

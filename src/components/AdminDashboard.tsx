@@ -47,6 +47,7 @@ import {
   ORDER_STATUS_META,
   PAYMENT_STATUS_META,
 } from "@/lib/utils";
+import { convertPdfFileToWebpPagesInBrowser } from "@/lib/watermark-canvas";
 import RichTextEditor from "@/components/RichTextEditor";
 
 interface DashboardStats {
@@ -252,6 +253,7 @@ export default function AdminDashboard() {
     sort_order: 1,
   });
   const [sampleFile, setSampleFile] = useState<File | null>(null);
+  const [sampleConvertStatus, setSampleConvertStatus] = useState("");
   const [newPerson, setNewPerson] = useState({
     person_type: "author" as PublicationPerson["person_type"],
     full_name: "",
@@ -418,6 +420,7 @@ export default function AdminDashboard() {
       return;
     }
     setSaving(true);
+    setSampleConvertStatus("PDF যাচাই ও সংরক্ষণ হচ্ছে...");
     try {
       const form = e.currentTarget;
       const formData = new FormData();
@@ -430,16 +433,65 @@ export default function AdminDashboard() {
         body: formData,
       });
       if (res.ok) {
+        const created = await res.json();
+        const sampleId = Number(created?.sample?.id);
+        if (sampleId > 0) {
+          setSampleConvertStatus("পৃষ্ঠাগুলো ফাস্ট WebP ইমেজে রূপান্তর হচ্ছে...");
+          const webpPages = await convertPdfFileToWebpPagesInBrowser(
+            sampleFile,
+            (done, total) => {
+              setSampleConvertStatus(
+                `পৃষ্ঠা WebP-তে রূপান্তর হচ্ছে (${done} / ${total})...`
+              );
+            }
+          );
+
+          const batchSize = 6;
+          for (let start = 0; start < webpPages.length; start += batchSize) {
+            const slice = webpPages.slice(start, start + batchSize);
+            const isFinal = start + batchSize >= webpPages.length;
+            setSampleConvertStatus(
+              `WebP পৃষ্ঠা আপলোড হচ্ছে (${Math.min(
+                start + slice.length,
+                webpPages.length
+              )} / ${webpPages.length})...`
+            );
+            const batchForm = new FormData();
+            batchForm.set("count", String(slice.length));
+            batchForm.set("final", isFinal ? "1" : "0");
+            slice.forEach((pg, idx) => {
+              batchForm.set(`page_index_${idx}`, String(pg.page_index));
+              batchForm.set(`width_${idx}`, String(pg.width));
+              batchForm.set(`height_${idx}`, String(pg.height));
+              batchForm.set(
+                `file_${idx}`,
+                pg.blob,
+                `page-${pg.page_index}.webp`
+              );
+            });
+            const pageRes = await fetch(`/api/admin/samples/${sampleId}/pages`, {
+              method: "POST",
+              body: batchForm,
+            });
+            if (!pageRes.ok) {
+              throw new Error("WebP page upload failed");
+            }
+          }
+        }
+
         form.reset();
         setNewSample({ title: "", caption: "", sort_order: samples.length + 1 });
         setSampleFile(null);
-        showToast("নতুন নমুনা PDF যুক্ত হয়েছে।");
+        showToast("নতুন নমুনা PDF ও ফাস্ট WebP প্রিভিউ যুক্ত হয়েছে।");
         await loadData();
       } else {
         const data = await res.json();
         showToast(data.error || "PDF যোগ করা যায়নি।");
       }
+    } catch {
+      showToast("PDF বা WebP প্রিভিউ সংরক্ষণে সমস্যা হয়েছে।");
     } finally {
+      setSampleConvertStatus("");
       setSaving(false);
     }
   }
@@ -1709,9 +1761,14 @@ export default function AdminDashboard() {
               <button
                 type="submit"
                 disabled={saving}
-                className="bg-gold hover:bg-gold-light text-navy-dark font-bold px-5 py-2.5 rounded-xl text-sm inline-flex items-center gap-2"
+                className="bg-gold hover:bg-gold-light disabled:opacity-60 text-gold-ink font-bold px-5 py-2.5 rounded-xl text-sm inline-flex items-center gap-2"
               >
-                <Plus className="w-4 h-4" /> PDF যুক্ত করুন
+                {saving ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <Plus className="w-4 h-4" />
+                )}
+                {sampleConvertStatus || "PDF যুক্ত করুন"}
               </button>
             </form>}
 

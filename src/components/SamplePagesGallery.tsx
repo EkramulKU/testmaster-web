@@ -3,7 +3,6 @@
 import { useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import Image from "next/image";
 import {
   BookOpen,
   Download,
@@ -13,8 +12,9 @@ import {
   Sparkles,
   X,
 } from "lucide-react";
-import type { SamplePdf } from "@/lib/types";
-import { isLocalStaticAsset } from "@/lib/utils";
+import type { SamplePageImage, SamplePdf } from "@/lib/types";
+import Book3DCover from "@/components/Book3DCover";
+import WebpSampleViewer from "@/components/WebpSampleViewer";
 
 const CanvasPdfViewer = dynamic(
   () => import("@/components/CanvasPdfViewer"),
@@ -33,11 +33,13 @@ const CanvasPdfViewer = dynamic(
 
 export default function SamplePagesGallery({
   samples,
+  samplePages = [],
   downloadEnabled,
   bookTitle = "Bank Analytical Skills",
-  coverImageUrl = "/samples/cover-title1.jpg",
+  coverImageUrl = "/samples/book-front.webp",
 }: {
   samples: SamplePdf[];
+  samplePages?: SamplePageImage[];
   downloadEnabled: boolean;
   bookTitle?: string;
   coverImageUrl?: string;
@@ -45,8 +47,11 @@ export default function SamplePagesGallery({
   const [modalOpen, setModalOpen] = useState(false);
   const warmedRef = useRef(false);
 
-  const totalPages = samples.reduce((total, sample) => total + sample.page_count, 0);
-  const resolvedCover = coverImageUrl || "/samples/cover-title1.jpg";
+  const hasWebpPages = samplePages.length > 0;
+  const totalPages = hasWebpPages
+    ? samplePages.length
+    : samples.reduce((total, sample) => total + sample.page_count, 0);
+
   const samplesVersion = samples
     .map((s) => `${s.id}-${s.sort_order}-${s.page_count}`)
     .join("_");
@@ -54,11 +59,19 @@ export default function SamplePagesGallery({
     ? `/api/public/samples/merged?v=${encodeURIComponent(samplesVersion)}`
     : "/api/public/samples/merged";
 
+  // Preload ONLY the first 2 lightweight WebP page images (~45 KB each) on hover/touch!
   function warmSampleReader() {
     if (warmedRef.current || samples.length === 0) return;
     warmedRef.current = true;
-    void import("@/components/CanvasPdfViewer");
-    void fetch(mergedPdfSrc, { priority: "low" } as RequestInit).catch(() => {});
+
+    if (hasWebpPages) {
+      for (const pg of samplePages.slice(0, 2)) {
+        const img = new window.Image();
+        img.src = `/api/public/samples/page/${pg.id}`;
+      }
+    } else {
+      void import("@/components/CanvasPdfViewer");
+    }
   }
 
   useEffect(() => {
@@ -76,10 +89,7 @@ export default function SamplePagesGallery({
   }, [modalOpen]);
 
   return (
-    <section
-      id="samples"
-      className="py-16 sm:py-20 bg-cream"
-    >
+    <section id="samples" className="py-16 sm:py-20 bg-cream">
       <div className="max-w-6xl mx-auto px-4 sm:px-6">
         <div className="text-center max-w-2xl mx-auto mb-10">
           <span className="inline-flex items-center gap-1.5 text-xs font-bold tracking-wider uppercase text-cobalt bg-cobalt/10 px-3.5 py-1 rounded-full mb-3">
@@ -109,69 +119,27 @@ export default function SamplePagesGallery({
             <div className="pointer-events-none absolute -top-24 -left-24 h-72 w-72 rounded-full bg-cobalt/10 blur-3xl" />
             <div className="pointer-events-none absolute -bottom-24 -right-24 h-72 w-72 rounded-full bg-gold/15 blur-3xl" />
 
-            <div className="relative flex flex-col md:flex-row items-center justify-center gap-8 md:gap-12 p-8 sm:p-12">
-              {/* 3D Hardcover Book Preview */}
-              <div className="flex flex-col items-center justify-center shrink-0">
-                <button
-                  type="button"
-                  onMouseEnter={warmSampleReader}
-                  onFocus={warmSampleReader}
-                  onTouchStart={warmSampleReader}
+            <div className="relative flex flex-col md:flex-row items-center justify-center gap-8 md:gap-14 p-8 sm:p-12">
+              {/* 3D Book Preview with Real Side Spine */}
+              <div
+                className="flex flex-col items-center justify-center shrink-0 py-2"
+                onMouseEnter={warmSampleReader}
+                onTouchStart={warmSampleReader}
+              >
+                <Book3DCover
+                  coverImageUrl={coverImageUrl}
+                  title={bookTitle}
+                  compact
                   onClick={() => setModalOpen(true)}
-                  className="group relative focus:outline-none focus-visible:ring-4 focus-visible:ring-gold/60 rounded-xl"
-                  style={{ perspective: "1200px" }}
-                  aria-label={`${bookTitle} নমুনা পৃষ্ঠা খুলুন`}
-                >
-                  <div className="absolute -bottom-5 left-1/2 -translate-x-1/2 h-6 w-4/5 rounded-full bg-navy-dark/25 blur-lg transition-all duration-500 group-hover:w-5/6 group-hover:bg-navy-dark/35" />
-
-                  <div className="relative w-[220px] sm:w-[255px] aspect-[3/4] transition-all duration-500 ease-out [transform:rotateY(-12deg)_rotateX(3deg)] group-hover:[transform:rotateY(-4deg)_rotateX(0deg)_translateY(-8px)_scale(1.03)]">
-                    <div
-                      className="absolute top-2 bottom-2 -right-3.5 w-4 rounded-r-md border-y border-r border-slate-300 shadow-inner"
-                      style={{
-                        background:
-                          "repeating-linear-gradient(90deg, #fff 0px, #f1f5f9 1px, #e2e8f0 2px, #fff 3px)",
-                      }}
-                    />
-                    <div
-                      className="absolute -bottom-2.5 left-2 right-0 h-3 rounded-b-sm border-x border-b border-slate-300"
-                      style={{
-                        background:
-                          "repeating-linear-gradient(180deg, #f8fafc 0px, #e2e8f0 1.5px, #fff 3px)",
-                      }}
-                    />
-
-                    <div className="relative h-full w-full overflow-hidden rounded-l-sm rounded-r-xl border border-gold/50 bg-navy shadow-2xl">
-                      <Image
-                        src={resolvedCover}
-                        alt={`${bookTitle} কভার`}
-                        fill
-                        sizes="(max-width: 640px) 220px, 255px"
-                        unoptimized={!isLocalStaticAsset(resolvedCover)}
-                        className="object-cover"
-                      />
-                      <div className="pointer-events-none absolute inset-y-0 left-0 w-7 bg-gradient-to-r from-black/55 via-black/20 to-transparent" />
-                      <div className="pointer-events-none absolute inset-y-0 left-3 w-px bg-white/25" />
-                      <div className="pointer-events-none absolute inset-0 bg-gradient-to-tr from-transparent via-white/0 to-white/20 opacity-0 transition-opacity duration-500 group-hover:opacity-100" />
-
-                      <div className="absolute top-3 right-3 rounded-full bg-navy-dark/85 backdrop-blur-sm border border-gold/60 px-2.5 py-1 text-[11px] font-bold text-gold-light shadow">
-                        {totalPages} পৃষ্ঠা নমুনা
-                      </div>
-
-                      <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-navy-dark/95 via-navy-dark/70 to-transparent p-4 pt-10 flex items-center justify-center">
-                        <span className="inline-flex items-center gap-2 rounded-full bg-gold px-4 py-2 text-xs sm:text-sm font-bold text-navy-dark shadow-lg transition-transform duration-300 group-hover:scale-105">
-                          <BookOpen className="h-4 w-4" />
-                          পড়তে ক্লিক করুন
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-                </button>
+                  badgeText={`${totalPages} পৃষ্ঠা নমুনা`}
+                  ctaLabel="পড়তে ক্লিক করুন"
+                />
               </div>
 
-              {/* Clean summary & actions (merged PDF only) */}
+              {/* Clean summary & actions */}
               <div className="space-y-5 text-center md:text-left max-w-md">
                 <div className="inline-flex items-center gap-2 rounded-full bg-navy/5 border border-navy/10 px-3 py-1 text-xs font-semibold text-navy">
-                  <Layers className="h-3.5 w-3.5 text-burgundy" />
+                  <Layers className="h-3.5 w-3.5 text-cobalt" />
                   মোট {totalPages} পৃষ্ঠা · সংরক্ষিত নমুনা কপি
                 </div>
                 <h3 className="text-2xl sm:text-3xl font-bold text-navy leading-snug">
@@ -179,7 +147,7 @@ export default function SamplePagesGallery({
                 </h3>
                 <p className="text-sm sm:text-base text-slate-600 leading-relaxed">
                   অর্ডার করার আগেই বইয়ের লেখা, বিন্যাস ও সমাধানের মান দেখে নিন।
-                  বইয়ের কভার বা নিচের বাটনে ক্লিক করলেই সম্পূর্ণ নমুনা একসাথে খুলে যাবে।
+                  বইয়ের কভার বা নিচের বাটনে ক্লিক করলেই সাথে সাথে নমুনা খুলে যাবে।
                 </p>
 
                 <div className="flex flex-wrap items-center justify-center md:justify-start gap-3 pt-1">
@@ -212,7 +180,7 @@ export default function SamplePagesGallery({
         )}
       </div>
 
-      {/* FULL-SCREEN CROSS-BROWSER CANVAS PDF READER MODAL */}
+      {/* FULL-SCREEN CRASH-FREE WEBP SAMPLE READER MODAL */}
       {modalOpen && (
         <div
           className="fixed inset-0 z-50 bg-navy-dark/85 backdrop-blur-sm flex flex-col p-2 sm:p-4"
@@ -220,19 +188,19 @@ export default function SamplePagesGallery({
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="flex flex-col flex-1 w-full max-w-5xl mx-auto overflow-hidden rounded-2xl border border-gold/40 bg-white shadow-2xl"
+            className="flex flex-col flex-1 w-full max-w-5xl mx-auto overflow-hidden rounded-2xl border border-white/20 bg-white shadow-2xl"
           >
-            <div className="flex flex-wrap items-center justify-between gap-2 bg-navy px-4 sm:px-5 py-3 text-white border-b border-gold/30 shrink-0">
+            <div className="flex flex-wrap items-center justify-between gap-2 bg-navy-dark px-4 sm:px-5 py-3 text-white border-b border-white/15 shrink-0">
               <div className="flex items-center gap-3 min-w-0">
-                <div className="w-8 h-8 rounded-lg bg-gold/20 border border-gold/60 flex items-center justify-center text-gold-light shrink-0">
+                <div className="w-8 h-8 rounded-lg bg-gold/20 border border-gold/60 flex items-center justify-center text-gold shrink-0">
                   <BookOpen className="w-4 h-4" />
                 </div>
                 <div className="min-w-0">
                   <p className="font-bold text-sm truncate">
                     {bookTitle} — নমুনা ({totalPages} পৃষ্ঠা)
                   </p>
-                  <p className="text-[11px] text-slate-300">
-                    TEST MASTER watermark-সহ নমুনা কপি
+                  <p className="text-[11px] text-[#DFE2FF]/80">
+                    TEST MASTER ফাস্ট প্রিভিউ সংস্করণ
                   </p>
                 </div>
               </div>
@@ -242,7 +210,7 @@ export default function SamplePagesGallery({
                   <Link
                     href="/api/public/samples/merged?download=1"
                     download
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-gold/60 px-3 py-1.5 text-xs font-bold text-gold-light hover:bg-white/10"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-gold/60 px-3 py-1.5 text-xs font-bold text-gold hover:bg-white/10"
                   >
                     <Download className="h-3.5 w-3.5" />
                     ডাউনলোড
@@ -261,10 +229,17 @@ export default function SamplePagesGallery({
             </div>
 
             <div className="flex-1 min-h-0 overflow-hidden">
-              <CanvasPdfViewer
-                src={mergedPdfSrc}
-                downloadEnabled={downloadEnabled}
-              />
+              {hasWebpPages ? (
+                <WebpSampleViewer
+                  pages={samplePages}
+                  downloadEnabled={downloadEnabled}
+                />
+              ) : (
+                <CanvasPdfViewer
+                  src={mergedPdfSrc}
+                  downloadEnabled={downloadEnabled}
+                />
+              )}
             </div>
           </div>
         </div>

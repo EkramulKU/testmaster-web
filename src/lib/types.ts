@@ -53,6 +53,14 @@ export interface SamplePdf {
   created_at: string;
 }
 
+export interface SamplePageImage {
+  id: number;
+  sample_id: number;
+  page_index: number;
+  width: number;
+  height: number;
+}
+
 export interface PublicationPerson {
   id: number;
   person_type: "author" | "researcher";
