@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAdminActor } from "@/lib/auth";
 import { ensureSchema, getSql, revalidatePublicBookData } from "@/lib/db";
+import { DEFAULT_ISBN, normalizePaymentMethods } from "@/lib/utils";
+import type { BookSettings } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 
@@ -26,6 +28,25 @@ export async function PUT(req: NextRequest) {
         ? b.stock_status
         : "in_stock";
 
+    const normalizedMethods = normalizePaymentMethods(b.payment_methods, {
+      bkash_number: String(b.bkash_number || "").trim(),
+      bkash_account_type: String(
+        b.bkash_account_type || "Personal (Send Money)"
+      ).trim(),
+      bkash_instructions: String(b.bkash_instructions || "").trim(),
+    });
+    const bkashMethod = normalizedMethods.find((m) => m.id === "bkash");
+    const syncedBkashNumber = bkashMethod
+      ? bkashMethod.account_number
+      : String(b.bkash_number || "").trim();
+    const syncedBkashType = bkashMethod
+      ? bkashMethod.account_type
+      : String(b.bkash_account_type || "Personal (Send Money)").trim();
+    const syncedBkashInstructions = bkashMethod
+      ? bkashMethod.instructions
+      : String(b.bkash_instructions || "").trim();
+    const codEnabled = b.cod_enabled !== false;
+
     const updated = await sql`
       UPDATE book_settings
       SET
@@ -38,14 +59,17 @@ export async function PUT(req: NextRequest) {
         publisher_name = ${String(b.publisher_name || "Test Master").trim()},
         publisher_address = ${String(b.publisher_address || "").trim()},
         edition = ${String(b.edition || "").trim()},
+        isbn = ${String(b.isbn || DEFAULT_ISBN).trim() || DEFAULT_ISBN},
         total_pages = ${Math.max(1, nonNegativeInteger(b.total_pages, 576))},
         regular_price = ${nonNegativeInteger(b.regular_price, 800)},
         sale_price = ${nonNegativeInteger(b.sale_price, 680)},
         delivery_inside_dhaka = ${nonNegativeInteger(b.delivery_inside_dhaka, 60)},
         delivery_outside_dhaka = ${nonNegativeInteger(b.delivery_outside_dhaka, 120)},
-        bkash_number = ${String(b.bkash_number || "").trim()},
-        bkash_account_type = ${String(b.bkash_account_type || "Personal (Send Money)").trim()},
-        bkash_instructions = ${String(b.bkash_instructions || "").trim()},
+        bkash_number = ${syncedBkashNumber},
+        bkash_account_type = ${syncedBkashType},
+        bkash_instructions = ${syncedBkashInstructions},
+        payment_methods = ${JSON.stringify(normalizedMethods)}::jsonb,
+        cod_enabled = ${codEnabled},
         phone_primary = ${String(b.phone_primary || "").trim()},
         phone_secondary = ${String(b.phone_secondary || "").trim()},
         facebook_page_url = ${String(b.facebook_page_url || "").trim()},
@@ -61,7 +85,15 @@ export async function PUT(req: NextRequest) {
     `;
 
     revalidatePublicBookData();
-    return NextResponse.json({ settings: updated[0] });
+    const row = updated[0] as BookSettings;
+    return NextResponse.json({
+      settings: {
+        ...row,
+        isbn: (row.isbn || "").trim() || DEFAULT_ISBN,
+        cod_enabled: row.cod_enabled !== false,
+        payment_methods: normalizePaymentMethods(row.payment_methods, row),
+      },
+    });
   } catch (err) {
     console.error("PUT /api/admin/settings error:", err);
     return NextResponse.json(

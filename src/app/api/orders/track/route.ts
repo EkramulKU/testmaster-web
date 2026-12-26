@@ -61,7 +61,7 @@ export async function GET(req: NextRequest) {
       SELECT
         o.id, o.tracking_code, o.customer_name, o.district, o.delivery_zone,
         o.quantity, o.unit_price, o.delivery_charge, o.total_amount,
-        o.payment_method, o.payment_status, o.order_status,
+        o.payment_method, o.payment_method_label, o.payment_status, o.order_status,
         o.courier_name, o.courier_tracking_no, o.admin_note,
         o.created_at, o.updated_at,
         COALESCE(

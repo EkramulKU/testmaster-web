@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import Image from "next/image";
@@ -43,6 +43,7 @@ export default function SamplePagesGallery({
   coverImageUrl?: string;
 }) {
   const [modalOpen, setModalOpen] = useState(false);
+  const warmedRef = useRef(false);
 
   const totalPages = samples.reduce((total, sample) => total + sample.page_count, 0);
   const resolvedCover = coverImageUrl || "/samples/cover-title1.jpg";
@@ -52,6 +53,13 @@ export default function SamplePagesGallery({
   const mergedPdfSrc = samplesVersion
     ? `/api/public/samples/merged?v=${encodeURIComponent(samplesVersion)}`
     : "/api/public/samples/merged";
+
+  function warmSampleReader() {
+    if (warmedRef.current || samples.length === 0) return;
+    warmedRef.current = true;
+    void import("@/components/CanvasPdfViewer");
+    void fetch(mergedPdfSrc, { priority: "low" } as RequestInit).catch(() => {});
+  }
 
   useEffect(() => {
     if (!modalOpen) return;
@@ -106,6 +114,9 @@ export default function SamplePagesGallery({
               <div className="flex flex-col items-center justify-center shrink-0">
                 <button
                   type="button"
+                  onMouseEnter={warmSampleReader}
+                  onFocus={warmSampleReader}
+                  onTouchStart={warmSampleReader}
                   onClick={() => setModalOpen(true)}
                   className="group relative focus:outline-none focus-visible:ring-4 focus-visible:ring-gold/60 rounded-xl"
                   style={{ perspective: "1200px" }}
@@ -174,6 +185,9 @@ export default function SamplePagesGallery({
                 <div className="flex flex-wrap items-center justify-center md:justify-start gap-3 pt-1">
                   <button
                     type="button"
+                    onMouseEnter={warmSampleReader}
+                    onFocus={warmSampleReader}
+                    onTouchStart={warmSampleReader}
                     onClick={() => setModalOpen(true)}
                     className="inline-flex items-center justify-center gap-2 rounded-full bg-gold hover:bg-gold-light px-6 py-3 text-sm font-extrabold text-gold-ink shadow-md shadow-gold/25 active:scale-[0.97] transition"
                   >

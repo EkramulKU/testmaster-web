@@ -16,6 +16,7 @@ import type { Order, OrderHistoryItem, OrderStatus, PaymentStatus } from "@/lib/
 import {
   formatDateTime,
   formatTaka,
+  getPaymentMethodDisplayLabel,
   ORDER_STATUS_META,
   PAYMENT_STATUS_META,
 } from "@/lib/utils";
@@ -44,7 +45,8 @@ export default function TrackOrderClient() {
       delivery_zone: "inside_dhaka" | "outside_dhaka";
       quantity: number;
       total_amount: number;
-      payment_method: "bkash" | "cod";
+      payment_method: string;
+      payment_method_label?: string;
       payment_status: PaymentStatus;
       order_status: OrderStatus;
       courier_name: string;
@@ -252,9 +254,10 @@ export default function TrackOrderClient() {
               <p>
                 <span className="text-slate-500">পেমেন্ট মাধ্যম:</span>{" "}
                 <strong>
-                  {result.order.payment_method === "bkash"
-                    ? "বিকাশ সেন্ড মানি"
-                    : "ক্যাশ অন ডেলিভারি"}
+                  {getPaymentMethodDisplayLabel(
+                    result.order.payment_method,
+                    result.order.payment_method_label
+                  )}
                 </strong>
               </p>
               {result.order.courier_name && (

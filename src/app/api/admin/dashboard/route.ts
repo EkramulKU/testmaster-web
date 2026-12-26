@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAdminActor } from "@/lib/auth";
 import { ensureSchema, getSql } from "@/lib/db";
+import { DEFAULT_ISBN, normalizePaymentMethods } from "@/lib/utils";
+import type { BookSettings } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 
@@ -109,10 +111,23 @@ export async function GET(req: NextRequest) {
       totalBooksSold: Number(aggregates.total_books_sold),
     };
 
+    const rawSettings = settingsRows[0] as BookSettings | undefined;
+    const normalizedSettings = rawSettings
+      ? {
+          ...rawSettings,
+          isbn: (rawSettings.isbn || "").trim() || DEFAULT_ISBN,
+          cod_enabled: rawSettings.cod_enabled !== false,
+          payment_methods: normalizePaymentMethods(
+            rawSettings.payment_methods,
+            rawSettings
+          ),
+        }
+      : undefined;
+
     return NextResponse.json({
       actor,
       stats,
-      settings: settingsRows[0],
+      settings: normalizedSettings,
       orders,
       ordersTotal: Number(countRows[0]?.count || 0),
       samples,

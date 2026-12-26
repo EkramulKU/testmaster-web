@@ -3,6 +3,11 @@ import path from "path";
 import { cache } from "react";
 import { revalidatePath, revalidateTag, unstable_cache } from "next/cache";
 import { neon, type NeonQueryFunction } from "@neondatabase/serverless";
+import {
+  buildDefaultPaymentMethods,
+  DEFAULT_ISBN,
+  normalizePaymentMethods,
+} from "./utils";
 import type {
   BookSettings,
   PublicationPerson,
@@ -11,7 +16,7 @@ import type {
 } from "./types";
 
 export const PUBLIC_BOOK_CACHE_TAG = "public-book-data";
-const CURRENT_SCHEMA_MIGRATION = "schema_v3_premerged_pdf";
+const CURRENT_SCHEMA_MIGRATION = "schema_v4_isbn_and_multi_payment";
 const DEFAULT_COVER_IMAGE = "/samples/cover-title1.jpg";
 
 let schemaReady = false;
@@ -157,6 +162,9 @@ async function runEnsureSchema(): Promise<void> {
   `;
 
   await sql`ALTER TABLE book_settings ADD COLUMN IF NOT EXISTS sample_pdf_download_enabled BOOLEAN NOT NULL DEFAULT FALSE`;
+  await sql`ALTER TABLE book_settings ADD COLUMN IF NOT EXISTS isbn TEXT NOT NULL DEFAULT '978-984-36-3772-7'`;
+  await sql`ALTER TABLE book_settings ADD COLUMN IF NOT EXISTS payment_methods JSONB NOT NULL DEFAULT '[]'::jsonb`;
+  await sql`ALTER TABLE book_settings ADD COLUMN IF NOT EXISTS cod_enabled BOOLEAN NOT NULL DEFAULT TRUE`;
 
   await sql`
     CREATE TABLE IF NOT EXISTS sample_pages (
@@ -291,7 +299,9 @@ async function runEnsureSchema(): Promise<void> {
   await sql`ALTER TABLE orders ADD COLUMN IF NOT EXISTS courier_name TEXT NOT NULL DEFAULT ''`;
   await sql`ALTER TABLE orders ADD COLUMN IF NOT EXISTS courier_tracking_no TEXT NOT NULL DEFAULT ''`;
   await sql`ALTER TABLE orders ADD COLUMN IF NOT EXISTS admin_note TEXT NOT NULL DEFAULT ''`;
+  await sql`ALTER TABLE orders ADD COLUMN IF NOT EXISTS payment_method_label TEXT NOT NULL DEFAULT ''`;
   await sql`ALTER TABLE orders ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()`;
+  await sql`ALTER TABLE orders DROP CONSTRAINT IF EXISTS orders_payment_method_check`;
   if (needsLegacyOrderMigration) {
     await sql`ALTER TABLE orders DROP CONSTRAINT IF EXISTS orders_payment_status_check`;
     await sql`ALTER TABLE orders DROP CONSTRAINT IF EXISTS orders_quantity_check`;
@@ -634,11 +644,16 @@ async function queryPublicBookSnapshot(): Promise<{
     return null;
   }
 
-  const settings = {
-    ...(row.settings as BookSettings),
-    cover_image_url: resolveCoverImageUrl(
-      (row.settings as BookSettings).cover_image_url
+  const rawSettings = row.settings as BookSettings;
+  const settings: BookSettings = {
+    ...rawSettings,
+    isbn: (rawSettings.isbn || "").trim() || DEFAULT_ISBN,
+    cod_enabled: rawSettings.cod_enabled !== false,
+    payment_methods: normalizePaymentMethods(
+      rawSettings.payment_methods,
+      rawSettings
     ),
+    cover_image_url: resolveCoverImageUrl(rawSettings.cover_image_url),
   };
 
   return {

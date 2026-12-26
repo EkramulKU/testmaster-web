@@ -30,6 +30,7 @@ import type {
   BookSettings,
   Order,
   OrderStatus,
+  PaymentMethodOption,
   PaymentStatus,
   AdminActivity,
   AdminActor,
@@ -41,6 +42,8 @@ import type {
 import {
   formatDateTime,
   formatTaka,
+  getPaymentMethodDisplayLabel,
+  normalizePaymentMethods,
   ORDER_STATUS_META,
   PAYMENT_STATUS_META,
 } from "@/lib/utils";
@@ -769,7 +772,7 @@ export default function AdminDashboard() {
   const filteredOrders = orders;
   const tabs = [
     { key: "orders" as TabKey, label: "অর্ডারসমূহ", icon: Package, visible: true },
-    { key: "settings" as TabKey, label: "বই ও বিকাশ সেটিংস", icon: Settings, visible: actor?.role === "superadmin" },
+    { key: "settings" as TabKey, label: "বই ও পেমেন্ট সেটিংস", icon: Settings, visible: actor?.role === "superadmin" },
     { key: "samples" as TabKey, label: "নমুনা PDF", icon: FileText, visible: actor?.role === "superadmin" || actor?.canAddSamples === true },
     { key: "people" as TabKey, label: "লেখক ও গবেষক", icon: Users, visible: actor?.role === "superadmin" },
     { key: "videos" as TabKey, label: "ভিডিও গ্যালারি", icon: Video, visible: actor?.role === "superadmin" || actor?.canAddVideos === true },
@@ -868,11 +871,11 @@ export default function AdminDashboard() {
               </p>
             </div>
             <div className="bg-white rounded-xl p-4 border border-amber-200 shadow-sm">
-              <p className="text-xs text-amber-700">পেন্ডিং অর্ডার / বিকাশ যাচাই</p>
+              <p className="text-xs text-amber-700">পেন্ডিং অর্ডার / পেমেন্ট যাচাই</p>
               <p className="text-2xl font-bold text-amber-700 mt-1">
                 {stats.pendingOrders} পেন্ডিং{" "}
                 <span className="text-sm font-normal">
-                  ({stats.bkashPendingVerify} বিকাশ)
+                  ({stats.bkashPendingVerify} যাচাই বাকি)
                 </span>
               </p>
             </div>
@@ -999,17 +1002,20 @@ export default function AdminDashboard() {
                           </div>
                         </td>
                         <td className="p-3.5 align-top space-y-1">
-                          <div className="text-xs font-bold">
-                            {order.payment_method === "bkash"
-                              ? "বিকাশ সেন্ড মানি"
-                              : "ক্যাশ অন ডেলিভারি"}
+                          <div className="text-xs font-bold text-navy">
+                            {getPaymentMethodDisplayLabel(
+                              order.payment_method,
+                              order.payment_method_label,
+                              settings?.payment_methods
+                            )}
                           </div>
-                          {order.payment_method === "bkash" && (
-                            <div className="text-xs font-mono bg-pink-50 border border-pink-200 rounded px-2 py-1 text-pink-900">
-                              <div>নম্বর: {order.bkash_sender_number}</div>
-                              <div>TrxID: {order.bkash_trx_id}</div>
-                            </div>
-                          )}
+                          {order.payment_method !== "cod" &&
+                            (order.bkash_sender_number || order.bkash_trx_id) && (
+                              <div className="text-xs font-mono bg-slate-50 border border-slate-200 rounded px-2 py-1 text-navy">
+                                <div>নম্বর: {order.bkash_sender_number}</div>
+                                <div>TrxID: {order.bkash_trx_id}</div>
+                              </div>
+                            )}
                           <span
                             className={`inline-block text-[11px] font-semibold px-2 py-0.5 rounded-full border ${
                               PAYMENT_STATUS_META[order.payment_status].color
@@ -1148,6 +1154,20 @@ export default function AdminDashboard() {
               </div>
               <div>
                 <label className="block text-xs font-bold text-slate-600 mb-1">
+                  ISBN নম্বর
+                </label>
+                <input
+                  type="text"
+                  value={settings.isbn || "978-984-36-3772-7"}
+                  onChange={(e) =>
+                    setSettings({ ...settings, isbn: e.target.value })
+                  }
+                  placeholder="978-984-36-3772-7"
+                  className="w-full px-3.5 py-2 rounded-lg border border-slate-300 text-sm font-mono"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-slate-600 mb-1">
                   স্টক অবস্থা
                 </label>
                 <select
@@ -1258,57 +1278,246 @@ export default function AdminDashboard() {
               </div>
             </div>
 
-            <div className="border-t border-slate-200 pt-5 bg-pink-50/50 -mx-6 px-6 py-5">
-              <h3 className="font-bold text-[#E2136E] mb-3">
-                বিকাশ পেমেন্ট সেটিংস
-              </h3>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="border-t border-slate-200 pt-5 bg-cream -mx-6 px-6 py-6 space-y-5">
+              <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
-                    বিকাশ নম্বর
-                  </label>
-                  <input
-                    type="text"
-                    value={settings.bkash_number}
-                    onChange={(e) =>
-                      setSettings({ ...settings, bkash_number: e.target.value })
-                    }
-                    className="w-full px-3.5 py-2 rounded-lg border border-pink-300 text-sm font-mono"
-                  />
+                  <h3 className="font-bold text-navy text-base">
+                    পেমেন্ট মাধ্যম ব্যবস্থাপনা (বিকাশ, নগদ ও অন্যান্য)
+                  </h3>
+                  <p className="text-xs text-slate-600 mt-0.5">
+                    যে পেমেন্ট মাধ্যমগুলো সক্রিয় থাকবে সেগুলো অর্ডার ফর্মে গ্রাহকের কাছে প্রদর্শিত হবে।
+                  </p>
                 </div>
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
-                    অ্যাকাউন্টের ধরন
-                  </label>
-                  <input
-                    type="text"
-                    value={settings.bkash_account_type}
-                    onChange={(e) =>
-                      setSettings({
-                        ...settings,
-                        bkash_account_type: e.target.value,
-                      })
-                    }
-                    className="w-full px-3.5 py-2 rounded-lg border border-pink-300 text-sm"
-                  />
-                </div>
-                <div className="md:col-span-2">
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
-                    বিকাশ পেমেন্ট নির্দেশনা
-                  </label>
-                  <textarea
-                    rows={2}
-                    value={settings.bkash_instructions}
-                    onChange={(e) =>
-                      setSettings({
-                        ...settings,
-                        bkash_instructions: e.target.value,
-                      })
-                    }
-                    className="w-full px-3.5 py-2 rounded-lg border border-pink-300 text-sm"
-                  />
+                <div className="flex flex-wrap gap-2">
+                  {[
+                    {
+                      presetId: "nagad",
+                      label: "+ নগদ",
+                      name: "নগদ সেন্ড মানি (Nagad)",
+                      color: "#F37021",
+                      account_type: "Personal (Send Money)",
+                      instructions:
+                        "উপরের নগদ পার্সোনাল নম্বরে মোট টাকা Send Money করুন। এরপর প্রেরক নম্বর ও নগদ TrxID নিচের ঘরে লিখে অর্ডার নিশ্চিত করুন।",
+                    },
+                    {
+                      presetId: "rocket",
+                      label: "+ রকেট",
+                      name: "রকেট সেন্ড মানি (Rocket)",
+                      color: "#8C3494",
+                      account_type: "Personal (Send Money)",
+                      instructions:
+                        "উপরের রকেট নম্বরে মোট টাকা Send Money করে প্রেরক নম্বর ও TrxID নিচের ঘরে লিখে অর্ডার নিশ্চিত করুন।",
+                    },
+                    {
+                      presetId: "upay",
+                      label: "+ উপায়",
+                      name: "উপায় সেন্ড মানি (Upay)",
+                      color: "#0072BC",
+                      account_type: "Personal (Send Money)",
+                      instructions:
+                        "উপরের উপায় নম্বরে মোট টাকা Send Money করে প্রেরক নম্বর ও TrxID নিচের ঘরে লিখে অর্ডার নিশ্চিত করুন।",
+                    },
+                    {
+                      presetId: "custom",
+                      label: "+ কাস্টম পেমেন্ট",
+                      name: "নতুন পেমেন্ট মাধ্যম",
+                      color: "#3B44C9",
+                      account_type: "Personal / Bank Account",
+                      instructions:
+                        "উপরের নম্বরে মোট টাকা পরিশোধ করে প্রেরক নম্বর ও TrxID লিখে অর্ডার নিশ্চিত করুন।",
+                    },
+                  ].map((preset) => (
+                    <button
+                      key={preset.presetId}
+                      type="button"
+                      onClick={() => {
+                        const current = normalizePaymentMethods(
+                          settings.payment_methods,
+                          settings
+                        );
+                        let newId =
+                          preset.presetId === "custom"
+                            ? `pm_${Date.now().toString(36)}`
+                            : preset.presetId;
+                        if (current.some((m) => m.id === newId)) {
+                          newId = `${preset.presetId}_${Date.now().toString(36)}`;
+                        }
+                        const next: PaymentMethodOption[] = [
+                          ...current,
+                          {
+                            id: newId,
+                            name: preset.name,
+                            account_number: settings.bkash_number || "",
+                            account_type: preset.account_type,
+                            instructions: preset.instructions,
+                            color: preset.color,
+                            is_active: true,
+                          },
+                        ];
+                        setSettings({ ...settings, payment_methods: next });
+                      }}
+                      className="px-3 py-1.5 rounded-lg bg-white border border-slate-300 hover:border-cobalt text-xs font-bold text-navy shadow-sm transition"
+                    >
+                      {preset.label}
+                    </button>
+                  ))}
                 </div>
               </div>
+
+              <div className="space-y-4">
+                {normalizePaymentMethods(
+                  settings.payment_methods,
+                  settings
+                ).map((method, index, list) => {
+                  const updateMethod = (patch: Partial<PaymentMethodOption>) => {
+                    const next = list.map((item, idx) =>
+                      idx === index ? { ...item, ...patch } : item
+                    );
+                    const bkash = next.find((m) => m.id === "bkash");
+                    setSettings({
+                      ...settings,
+                      payment_methods: next,
+                      bkash_number: bkash ? bkash.account_number : settings.bkash_number,
+                      bkash_account_type: bkash
+                        ? bkash.account_type
+                        : settings.bkash_account_type,
+                      bkash_instructions: bkash
+                        ? bkash.instructions
+                        : settings.bkash_instructions,
+                    });
+                  };
+                  const removeMethod = () => {
+                    if (list.length <= 1 && settings.cod_enabled === false) {
+                      showToast("অন্তত একটি পেমেন্ট মাধ্যম চালু রাখতে হবে।");
+                      return;
+                    }
+                    const next = list.filter((_, idx) => idx !== index);
+                    setSettings({ ...settings, payment_methods: next });
+                  };
+
+                  return (
+                    <div
+                      key={method.id}
+                      className={`rounded-xl bg-white border p-4 shadow-sm space-y-3 ${
+                        method.is_active ? "border-slate-200" : "border-slate-300 opacity-65"
+                      }`}
+                      style={{ borderLeftWidth: "5px", borderLeftColor: method.color }}
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2.5">
+                          <input
+                            type="color"
+                            value={method.color}
+                            onChange={(e) => updateMethod({ color: e.target.value })}
+                            title="ব্র্যান্ড রঙ পরিবর্তন করুন"
+                            className="h-7 w-7 cursor-pointer rounded border border-slate-300 p-0.5"
+                          />
+                          <span className="font-bold text-sm text-navy">
+                            {method.name || "পেমেন্ট মাধ্যম"}
+                          </span>
+                          <span className="text-[11px] font-mono bg-slate-100 text-slate-600 px-2 py-0.5 rounded">
+                            ID: {method.id}
+                          </span>
+                        </div>
+
+                        <div className="flex items-center gap-3">
+                          <label className="inline-flex items-center gap-1.5 text-xs font-bold text-navy cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={method.is_active}
+                              onChange={(e) =>
+                                updateMethod({ is_active: e.target.checked })
+                              }
+                              className="h-4 w-4 accent-navy"
+                            />
+                            {method.is_active ? "সক্রিয়" : "নিষ্ক্রিয়"}
+                          </label>
+                          {list.length > 1 && (
+                            <button
+                              type="button"
+                              onClick={removeMethod}
+                              className="text-xs text-red-600 hover:bg-red-50 px-2 py-1 rounded font-semibold inline-flex items-center gap-1"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" /> মুছুন
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                        <div>
+                          <label className="block text-xs font-bold text-slate-600 mb-1">
+                            মাধ্যমের নাম
+                          </label>
+                          <input
+                            type="text"
+                            required
+                            value={method.name}
+                            onChange={(e) => updateMethod({ name: e.target.value })}
+                            placeholder="যেমন: নগদ সেন্ড মানি (Nagad)"
+                            className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-bold text-slate-600 mb-1">
+                            নম্বর / অ্যাকাউন্ট নম্বর
+                          </label>
+                          <input
+                            type="text"
+                            value={method.account_number}
+                            onChange={(e) =>
+                              updateMethod({ account_number: e.target.value })
+                            }
+                            placeholder="01XXXXXXXXX"
+                            className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm font-mono"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-bold text-slate-600 mb-1">
+                            অ্যাকাউন্টের ধরন
+                          </label>
+                          <input
+                            type="text"
+                            value={method.account_type}
+                            onChange={(e) =>
+                              updateMethod({ account_type: e.target.value })
+                            }
+                            placeholder="Personal (Send Money) / Merchant"
+                            className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
+                          />
+                        </div>
+                        <div className="md:col-span-3">
+                          <label className="block text-xs font-bold text-slate-600 mb-1">
+                            গ্রাহকের জন্য পেমেন্ট নির্দেশনা
+                          </label>
+                          <textarea
+                            rows={2}
+                            value={method.instructions}
+                            onChange={(e) =>
+                              updateMethod({ instructions: e.target.value })
+                            }
+                            className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              <label className="flex items-center gap-3 rounded-xl border border-slate-200 bg-white p-3.5 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={settings.cod_enabled !== false}
+                  onChange={(e) =>
+                    setSettings({ ...settings, cod_enabled: e.target.checked })
+                  }
+                  className="h-4 w-4 accent-navy"
+                />
+                <span className="text-sm font-bold text-navy">
+                  ক্যাশ অন ডেলিভারি (Cash on Delivery) চালু রাখুন
+                </span>
+              </label>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -2235,14 +2444,22 @@ export default function AdminDashboard() {
               </button>
             </div>
 
-            {editingOrder.payment_method === "bkash" && (
-              <div className="bg-pink-50 border border-pink-200 rounded-xl p-3 text-xs font-mono text-pink-900">
+            {editingOrder.payment_method !== "cod" && (
+              <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs font-mono text-navy space-y-0.5">
                 <div>
-                  <strong>বিকাশ প্রেরক:</strong>{" "}
-                  {editingOrder.bkash_sender_number}
+                  <strong>পেমেন্ট মাধ্যম:</strong>{" "}
+                  {getPaymentMethodDisplayLabel(
+                    editingOrder.payment_method,
+                    editingOrder.payment_method_label,
+                    settings?.payment_methods
+                  )}
                 </div>
                 <div>
-                  <strong>TrxID:</strong> {editingOrder.bkash_trx_id}
+                  <strong>প্রেরক নম্বর:</strong>{" "}
+                  {editingOrder.bkash_sender_number || "—"}
+                </div>
+                <div>
+                  <strong>TrxID:</strong> {editingOrder.bkash_trx_id || "—"}
                 </div>
                 <div>
                   <strong>মোট টাকা:</strong>{" "}
@@ -2290,7 +2507,7 @@ export default function AdminDashboard() {
                 >
                   <option value="unpaid">অপরিশোধিত (COD)</option>
                   <option value="pending_verification">
-                    বিকাশ যাচাইকরণ অপেক্ষমাণ
+                    পেমেন্ট যাচাইকরণ অপেক্ষমাণ
                   </option>
                   <option value="verified">পেমেন্ট যাচাইকৃত</option>
                 </select>

@@ -10,7 +10,6 @@ import {
   PackageSearch,
   Phone,
   Send,
-  Users,
 } from "lucide-react";
 import Navbar from "@/components/Navbar";
 import SamplePagesGallery from "@/components/SamplePagesGallery";
@@ -344,6 +343,12 @@ export default async function PublicationPage({
                     </dd>
                   </div>
                   <div className="flex justify-between gap-4 border-b border-slate-100 pb-2">
+                    <dt className="text-muted">ISBN</dt>
+                    <dd className="font-mono font-semibold text-navy text-right">
+                      {settings.isbn || "978-984-36-3772-7"}
+                    </dd>
+                  </div>
+                  <div className="flex justify-between gap-4 border-b border-slate-100 pb-2">
                     <dt className="text-muted">মোট পৃষ্ঠা</dt>
                     <dd className="font-semibold text-navy text-right">
                       {settings.total_pages} পৃষ্ঠা
@@ -362,18 +367,6 @@ export default async function PublicationPage({
                     </dd>
                   </div>
                 </dl>
-
-                <div className="bg-cream rounded-xl p-4 border border-[#DFE1F0]">
-                  <div className="flex items-center gap-2 text-xs font-bold text-cobalt uppercase mb-1.5">
-                    <Users className="w-4 h-4" /> গবেষণা পর্ষদ (Research Team)
-                  </div>
-                  <p className="text-xs text-muted leading-relaxed">
-                    {settings.research_team
-                      .split(/\s*(?:•|\r?\n)\s*/)
-                      .filter(Boolean)
-                      .join(", ")}
-                  </p>
-                </div>
               </div>
             </div>
           </div>

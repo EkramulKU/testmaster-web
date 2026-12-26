@@ -13,7 +13,11 @@ import {
   Truck,
 } from "lucide-react";
 import type { BookSettings } from "@/lib/types";
-import { formatTaka } from "@/lib/utils";
+import {
+  formatTaka,
+  getPaymentMethodDisplayLabel,
+  normalizePaymentMethods,
+} from "@/lib/utils";
 
 const BD_DISTRICTS = [
   "ঢাকা",
@@ -44,6 +48,14 @@ export default function OrderSection({ settings }: { settings: BookSettings }) {
       ? settings.sale_price
       : settings.regular_price;
 
+  const activeDigitalMethods = normalizePaymentMethods(
+    settings.payment_methods,
+    settings
+  ).filter((m) => m.is_active);
+  const codEnabled = settings.cod_enabled !== false;
+  const defaultMethodId =
+    activeDigitalMethods[0]?.id || (codEnabled ? "cod" : "");
+
   const [customerName, setCustomerName] = useState("");
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
@@ -53,9 +65,19 @@ export default function OrderSection({ settings }: { settings: BookSettings }) {
   >("inside_dhaka");
   const [address, setAddress] = useState("");
   const [quantity, setQuantity] = useState(1);
-  const [paymentMethod, setPaymentMethod] = useState<"bkash" | "cod">("bkash");
+  const [paymentMethod, setPaymentMethod] = useState<string>(defaultMethodId);
   const [bkashSenderNumber, setBkashSenderNumber] = useState("");
   const [bkashTrxId, setBkashTrxId] = useState("");
+
+  const selectedDigitalMethod =
+    paymentMethod !== "cod"
+      ? activeDigitalMethods.find((m) => m.id === paymentMethod) ||
+        activeDigitalMethods[0]
+      : undefined;
+  const effectivePaymentMethod =
+    paymentMethod === "cod" && codEnabled
+      ? "cod"
+      : selectedDigitalMethod?.id || (codEnabled ? "cod" : "");
 
   const [copiedBkash, setCopiedBkash] = useState(false);
   const [copiedCode, setCopiedCode] = useState(false);
@@ -66,6 +88,7 @@ export default function OrderSection({ settings }: { settings: BookSettings }) {
     tracking_code: string;
     total_amount: number;
     payment_method: string;
+    payment_method_label?: string;
   } | null>(null);
 
   const deliveryCharge =
@@ -108,7 +131,7 @@ export default function OrderSection({ settings }: { settings: BookSettings }) {
           delivery_zone: deliveryZone,
           address,
           quantity,
-          payment_method: paymentMethod,
+          payment_method: effectivePaymentMethod,
           bkash_sender_number: bkashSenderNumber,
           bkash_trx_id: bkashTrxId,
         }),
@@ -123,6 +146,7 @@ export default function OrderSection({ settings }: { settings: BookSettings }) {
           tracking_code: data.tracking_code,
           total_amount: data.order.total_amount,
           payment_method: data.order.payment_method,
+          payment_method_label: data.order.payment_method_label,
         });
       }
     } catch {
@@ -146,8 +170,8 @@ export default function OrderSection({ settings }: { settings: BookSettings }) {
             {settings.title} বইটি অর্ডার করুন
           </h2>
           <p className="text-[#DFE2FF]/85 mt-2 text-sm sm:text-base">
-            কোনো পেমেন্ট গেটওয়ে ঝামেলা নেই — বিকাশ সেন্ড মানি অথবা ক্যাশ অন
-            ডেলিভারিতে সহজেই অর্ডার করুন।
+            কোনো পেমেন্ট গেটওয়ে ঝামেলা নেই — বিকাশ, নগদ বা অন্যান্য মোবাইল ব্যাংকিং
+            অথবা ক্যাশ অন ডেলিভারিতে সহজেই অর্ডার করুন।
           </p>
         </div>
 
@@ -203,9 +227,14 @@ export default function OrderSection({ settings }: { settings: BookSettings }) {
               </p>
               <p>
                 <strong>পেমেন্ট পদ্ধতি:</strong>{" "}
-                {createdOrder.payment_method === "bkash"
-                  ? "বিকাশ সেন্ড মানি (যাচাইকরণ অপেক্ষমাণ)"
-                  : "ক্যাশ অন ডেলিভারি"}
+                {effectivePaymentMethod === "cod" ||
+                createdOrder.payment_method === "cod"
+                  ? "ক্যাশ অন ডেলিভারি"
+                  : `${getPaymentMethodDisplayLabel(
+                      createdOrder.payment_method,
+                      createdOrder.payment_method_label,
+                      activeDigitalMethods
+                    )} (যাচাইকরণ অপেক্ষমাণ)`}
               </p>
             </div>
 
@@ -414,108 +443,149 @@ export default function OrderSection({ settings }: { settings: BookSettings }) {
                 </div>
               </div>
 
-              <div className="space-y-3">
+              <div className="space-y-2.5">
                 <label className="block text-sm font-semibold">
                   পেমেন্ট পদ্ধতি বেছে নিন *
                 </label>
 
-                <button
-                  type="button"
-                  onClick={() => setPaymentMethod("bkash")}
-                  className={`w-full p-3.5 rounded-xl border text-left flex items-start gap-3 transition ${
-                    paymentMethod === "bkash"
-                      ? "border-[#E2136E] bg-pink-50/70 ring-1 ring-[#E2136E]"
-                      : "border-slate-200 hover:border-slate-400"
-                  }`}
-                >
-                  <Smartphone className="w-5 h-5 text-[#E2136E] mt-0.5 shrink-0" />
-                  <div>
-                    <div className="font-bold text-sm">
-                      বিকাশ সেন্ড মানি (bKash Send Money)
-                    </div>
-                    <div className="text-xs text-slate-600">
-                      আমাদের বিকাশ নম্বরে টাকা পাঠিয়ে TrxID দিন
-                    </div>
-                  </div>
-                </button>
+                {activeDigitalMethods.map((method) => {
+                  const selected = effectivePaymentMethod === method.id;
+                  return (
+                    <button
+                      key={method.id}
+                      type="button"
+                      onClick={() => setPaymentMethod(method.id)}
+                      style={
+                        selected
+                          ? {
+                              borderColor: method.color,
+                              boxShadow: `0 0 0 1px ${method.color}`,
+                              backgroundColor: `${method.color}10`,
+                            }
+                          : undefined
+                      }
+                      className={`w-full p-3.5 rounded-xl border text-left flex items-start gap-3 transition ${
+                        selected
+                          ? ""
+                          : "border-slate-200 hover:border-slate-400"
+                      }`}
+                    >
+                      <Smartphone
+                        className="w-5 h-5 mt-0.5 shrink-0"
+                        style={{ color: method.color }}
+                      />
+                      <div className="min-w-0">
+                        <div className="font-bold text-sm text-navy">
+                          {method.name}
+                        </div>
+                        <div className="text-xs text-slate-600">
+                          {method.account_type} • নম্বর কপি করে টাকা পাঠিয়ে TrxID দিন
+                        </div>
+                      </div>
+                    </button>
+                  );
+                })}
 
-                <button
-                  type="button"
-                  onClick={() => setPaymentMethod("cod")}
-                  className={`w-full p-3.5 rounded-xl border text-left flex items-start gap-3 transition ${
-                    paymentMethod === "cod"
-                      ? "border-navy bg-gold-pale ring-1 ring-navy"
-                      : "border-slate-200 hover:border-slate-400"
-                  }`}
-                >
-                  <Truck className="w-5 h-5 text-navy mt-0.5 shrink-0" />
-                  <div>
-                    <div className="font-bold text-sm">
-                      ক্যাশ অন ডেলিভারি (Cash on Delivery)
+                {codEnabled && (
+                  <button
+                    type="button"
+                    onClick={() => setPaymentMethod("cod")}
+                    className={`w-full p-3.5 rounded-xl border text-left flex items-start gap-3 transition ${
+                      effectivePaymentMethod === "cod"
+                        ? "border-navy bg-gold-pale ring-1 ring-navy"
+                        : "border-slate-200 hover:border-slate-400"
+                    }`}
+                  >
+                    <Truck className="w-5 h-5 text-navy mt-0.5 shrink-0" />
+                    <div>
+                      <div className="font-bold text-sm">
+                        ক্যাশ অন ডেলিভারি (Cash on Delivery)
+                      </div>
+                      <div className="text-xs text-slate-600">
+                        বই হাতে পেয়ে ডেলিভারিম্যানকে টাকা পরিশোধ করুন
+                      </div>
                     </div>
-                    <div className="text-xs text-slate-600">
-                      বই হাতে পেয়ে ডেলিভারিম্যানকে টাকা পরিশোধ করুন
-                    </div>
-                  </div>
-                </button>
+                  </button>
+                )}
               </div>
 
-              {paymentMethod === "bkash" && (
-                <div className="bg-pink-50 border border-pink-200 rounded-xl p-4 space-y-3">
-                  <div className="flex items-center justify-between gap-2 bg-white rounded-lg p-3 border border-pink-200">
-                    <div>
-                      <span className="text-[11px] font-semibold uppercase text-[#E2136E] block">
-                        বিকাশ নম্বর ({settings.bkash_account_type})
-                      </span>
-                      <span className="text-lg font-mono font-bold text-navy">
-                        {settings.bkash_number}
-                      </span>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => copyText(settings.bkash_number, "bkash")}
-                      className="px-3 py-1.5 rounded-lg bg-[#E2136E] text-white text-xs font-semibold inline-flex items-center gap-1 hover:opacity-90"
+              {effectivePaymentMethod !== "cod" && selectedDigitalMethod && (
+                <div
+                  className="rounded-xl p-4 space-y-3 border"
+                  style={{
+                    backgroundColor: `${selectedDigitalMethod.color}0D`,
+                    borderColor: `${selectedDigitalMethod.color}40`,
+                  }}
+                >
+                  {selectedDigitalMethod.account_number && (
+                    <div
+                      className="flex items-center justify-between gap-2 bg-white rounded-lg p-3 border"
+                      style={{
+                        borderColor: `${selectedDigitalMethod.color}40`,
+                      }}
                     >
-                      {copiedBkash ? (
-                        <>
-                          <Check className="w-3.5 h-3.5" /> কপি হয়েছে
-                        </>
-                      ) : (
-                        <>
-                          <Copy className="w-3.5 h-3.5" /> কপি
-                        </>
-                      )}
-                    </button>
-                  </div>
+                      <div className="min-w-0">
+                        <span
+                          className="text-[11px] font-bold uppercase block truncate"
+                          style={{ color: selectedDigitalMethod.color }}
+                        >
+                          {selectedDigitalMethod.name} ({selectedDigitalMethod.account_type})
+                        </span>
+                        <span className="text-lg font-mono font-bold text-navy break-all">
+                          {selectedDigitalMethod.account_number}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          copyText(selectedDigitalMethod.account_number, "bkash")
+                        }
+                        style={{ backgroundColor: selectedDigitalMethod.color }}
+                        className="px-3 py-1.5 rounded-lg text-white text-xs font-semibold inline-flex items-center gap-1 hover:opacity-90 shrink-0"
+                      >
+                        {copiedBkash ? (
+                          <>
+                            <Check className="w-3.5 h-3.5" /> কপি হয়েছে
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="w-3.5 h-3.5" /> কপি
+                          </>
+                        )}
+                      </button>
+                    </div>
+                  )}
 
-                  <p className="text-xs text-slate-700 leading-relaxed">
-                    {settings.bkash_instructions}
-                  </p>
+                  {selectedDigitalMethod.instructions && (
+                    <p className="text-xs text-slate-700 leading-relaxed">
+                      {selectedDigitalMethod.instructions}
+                    </p>
+                  )}
 
                   <div>
                     <label className="block text-xs font-semibold mb-1">
-                      আপনার বিকাশ নম্বর (যে নম্বর থেকে পাঠিয়েছেন) *
+                      আপনার প্রেরক নম্বর / অ্যাকাউন্ট নম্বর *
                     </label>
                     <input
                       type="tel"
-                      required={paymentMethod === "bkash"}
+                      required={effectivePaymentMethod !== "cod"}
                       value={bkashSenderNumber}
                       onChange={(e) => setBkashSenderNumber(e.target.value)}
                       placeholder="01XXXXXXXXX"
-                      className="w-full px-3 py-2 text-sm rounded-lg border border-pink-300 bg-white focus:outline-none focus:ring-2 focus:ring-[#E2136E]"
+                      className="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-cobalt"
                     />
                   </div>
                   <div>
                     <label className="block text-xs font-semibold mb-1">
-                      বিকাশ ট্রানজ্যাকশন আইডি (TrxID) *
+                      ট্রানজ্যাকশন আইডি (TrxID) *
                     </label>
                     <input
                       type="text"
-                      required={paymentMethod === "bkash"}
+                      required={effectivePaymentMethod !== "cod"}
                       value={bkashTrxId}
                       onChange={(e) => setBkashTrxId(e.target.value)}
-                      placeholder="যেমন: BKL89X2M1P"
-                      className="w-full px-3 py-2 text-sm rounded-lg border border-pink-300 bg-white uppercase font-mono focus:outline-none focus:ring-2 focus:ring-[#E2136E]"
+                      placeholder="যেমন: BKL89X2M1P / 72N9X4K2"
+                      className="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 bg-white uppercase font-mono focus:outline-none focus:ring-2 focus:ring-cobalt"
                     />
                   </div>
                 </div>

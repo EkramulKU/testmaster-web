@@ -1,3 +1,13 @@
+export interface PaymentMethodOption {
+  id: string;
+  name: string;
+  account_number: string;
+  account_type: string;
+  instructions: string;
+  color: string;
+  is_active: boolean;
+}
+
 export interface BookSettings {
   id: number;
   title: string;
@@ -9,6 +19,7 @@ export interface BookSettings {
   publisher_name: string;
   publisher_address: string;
   edition: string;
+  isbn: string;
   total_pages: number;
   regular_price: number;
   sale_price: number;
@@ -17,6 +28,8 @@ export interface BookSettings {
   bkash_number: string;
   bkash_account_type: string;
   bkash_instructions: string;
+  payment_methods: PaymentMethodOption[];
+  cod_enabled: boolean;
   phone_primary: string;
   phone_secondary: string;
   facebook_page_url: string;
@@ -85,7 +98,8 @@ export interface Order {
   unit_price: number;
   delivery_charge: number;
   total_amount: number;
-  payment_method: "bkash" | "cod";
+  payment_method: string;
+  payment_method_label?: string;
   bkash_sender_number: string;
   bkash_trx_id: string;
   payment_status: PaymentStatus;
