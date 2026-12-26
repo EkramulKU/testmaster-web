@@ -8,20 +8,20 @@ export default function VideoShowcase({ videos }: { videos: VideoItem[] }) {
     <section id="videos" className="py-16 sm:py-20 bg-cream">
       <div className="max-w-6xl mx-auto px-4 sm:px-6">
         <div className="text-center max-w-2xl mx-auto mb-10">
-          <span className="inline-block text-xs font-semibold tracking-wider uppercase text-navy bg-gold/20 px-3 py-1 rounded-full mb-3">
+          <span className="inline-block text-xs font-bold tracking-wider uppercase text-cobalt bg-cobalt/10 px-3.5 py-1 rounded-full mb-3">
             ভিডিও পরিচিতি ও ক্লাস
           </span>
           <h2 className="text-2xl sm:text-3xl font-bold text-navy">
             বই পরিচিতি ও সমাধান কৌশল ভিডিও
           </h2>
-          <p className="text-slate-600 mt-2 text-sm sm:text-base">
+          <p className="text-muted mt-2 text-sm sm:text-base">
             বইয়ের রিভিউ, পাজল সমাধানের কৌশল এবং লেখকের দিকনির্দেশনামূলক ভিডিও।
           </p>
         </div>
 
         {videos.length === 0 ? (
-          <div className="bg-white border border-dashed border-gold/50 rounded-2xl p-10 text-center max-w-2xl mx-auto">
-            <PlayCircle className="w-12 h-12 text-gold mx-auto mb-3" />
+          <div className="bg-white border border-dashed border-[#B9BDE0] rounded-2xl p-10 text-center max-w-2xl mx-auto shadow-tile">
+            <PlayCircle className="w-12 h-12 text-cobalt mx-auto mb-3" />
             <h3 className="font-bold text-navy text-lg">
               ভিডিও শীঘ্রই যুক্ত করা হচ্ছে
             </h3>
@@ -44,7 +44,7 @@ export default function VideoShowcase({ videos }: { videos: VideoItem[] }) {
               return (
                 <div
                   key={video.id}
-                  className="bg-white rounded-2xl border border-gold/25 overflow-hidden shadow-sm hover:shadow-md transition"
+                  className="bg-white rounded-2xl border border-[#DFE1F0]/80 overflow-hidden shadow-card transition"
                 >
                   <div className="aspect-video bg-navy-dark">
                     {embedUrl ? (

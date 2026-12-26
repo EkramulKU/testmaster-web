@@ -2,7 +2,7 @@ import { PDFDocument } from "pdf-lib";
 import { NextRequest, NextResponse } from "next/server";
 import { getAdminActor } from "@/lib/auth";
 import { ensureSchema, getSql, revalidatePublicBookData } from "@/lib/db";
-import { clearMergedSamplePdfCache } from "@/lib/sample-pdf";
+import { rebuildAndSaveMergedSamplePdf } from "@/lib/sample-pdf";
 
 export const dynamic = "force-dynamic";
 
@@ -90,7 +90,7 @@ export async function POST(req: NextRequest) {
       SELECT * FROM created
     `;
 
-    clearMergedSamplePdfCache();
+    await rebuildAndSaveMergedSamplePdf();
     revalidatePublicBookData();
     return NextResponse.json({ sample: rows[0] }, { status: 201 });
   } catch (error) {

@@ -13,7 +13,7 @@ export default function PublicationPeople({
   const researchers = people.filter((person) => person.person_type === "researcher");
 
   return (
-    <section id="team" className="border-y border-gold/20 bg-cream py-16 sm:py-20">
+    <section id="team" className="bg-cream py-16 sm:py-20">
       <div className="mx-auto max-w-6xl px-4 sm:px-6">
         <div className="mx-auto mb-12 max-w-2xl text-center">
           <h2 className="text-3xl font-bold text-navy sm:text-4xl">
@@ -25,16 +25,16 @@ export default function PublicationPeople({
         {/* Highlighted Authors — Large Name/Role/Bio on LEFT, Large Photo on RIGHT */}
         <div className="mb-14 space-y-8">
           {authors.length === 0 ? (
-            <p className="rounded-xl border border-dashed border-gold/50 bg-white p-8 text-center text-slate-600">
+            <p className="rounded-2xl border border-dashed border-[#B9BDE0] bg-white p-8 text-center text-muted shadow-tile">
               লেখকের পরিচিতি শীঘ্রই যুক্ত করা হবে।
             </p>
           ) : (
             authors.map((author) => (
               <article
                 key={author.id}
-                className="relative overflow-hidden rounded-3xl border border-gold/40 bg-white shadow-xl shadow-navy/5"
+                className="relative overflow-hidden rounded-3xl border border-[#DFE1F0]/80 bg-white shadow-card"
               >
-                <div className="pointer-events-none absolute -top-24 -right-24 h-64 w-64 rounded-full bg-gold/15 blur-3xl" />
+                <div className="pointer-events-none absolute -top-24 -right-24 h-64 w-64 rounded-full bg-cobalt/10 blur-3xl" />
                 <div className="relative grid grid-cols-1 items-center gap-8 p-6 sm:p-10 lg:grid-cols-12 lg:gap-12">
                   {/* LEFT: Large Name, Designation, Rich Bio */}
                   <div className="order-2 min-w-0 lg:order-1 lg:col-span-7 space-y-4">
@@ -66,7 +66,7 @@ export default function PublicationPeople({
                   {/* RIGHT: Large Highlighted Photo */}
                   <div className="order-1 flex justify-center lg:order-2 lg:col-span-5 lg:justify-end">
                     {author.image_url ? (
-                      <div className="relative w-full max-w-[360px] overflow-hidden rounded-2xl border-4 border-gold/50 bg-cream shadow-2xl">
+                      <div className="relative w-full max-w-[360px] overflow-hidden rounded-2xl border-4 border-[#DFE1F0] bg-cream shadow-2xl">
                         <Image
                           src={author.image_url}
                           alt={author.full_name}
@@ -99,7 +99,7 @@ export default function PublicationPeople({
               {researchers.map((researcher) => (
                 <article
                   key={researcher.id}
-                  className="rounded-xl border border-gold/25 bg-white p-4 shadow-sm"
+                  className="rounded-2xl border border-[#DFE1F0]/80 bg-white p-4 shadow-tile"
                 >
                   <h4 className="font-bold text-navy">{researcher.full_name}</h4>
                   {researcher.role && (

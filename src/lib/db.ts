@@ -11,7 +11,7 @@ import type {
 } from "./types";
 
 export const PUBLIC_BOOK_CACHE_TAG = "public-book-data";
-const CURRENT_SCHEMA_MIGRATION = "schema_v2_perf_ready";
+const CURRENT_SCHEMA_MIGRATION = "schema_v3_premerged_pdf";
 const DEFAULT_COVER_IMAGE = "/samples/cover-title1.jpg";
 
 let schemaReady = false;
@@ -181,6 +181,17 @@ async function runEnsureSchema(): Promise<void> {
       sort_order INTEGER NOT NULL DEFAULT 0,
       is_active BOOLEAN NOT NULL DEFAULT TRUE,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `;
+
+  await sql`
+    CREATE TABLE IF NOT EXISTS merged_sample_pdf (
+      id INTEGER PRIMARY KEY DEFAULT 1 CHECK (id = 1),
+      pdf_data BYTEA NOT NULL,
+      etag TEXT NOT NULL,
+      page_count INTEGER NOT NULL DEFAULT 0,
+      byte_length INTEGER NOT NULL DEFAULT 0,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
   `;
 

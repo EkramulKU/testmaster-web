@@ -7,13 +7,12 @@ html {
 }
 
 body {
-  background-color: #FAF6EE;
-  color: #132347;
+  background-color: #F5F6FB;
+  color: #141833;
 }
 
 .book-shadow {
   box-shadow:
-    -10px 14px 30px rgba(12, 23, 48, 0.28),
-    -3px 0 0 #0c1730,
-    -6px 2px 0 #b08a32;
+    0 24px 50px rgba(0, 0, 0, 0.55),
+    -4px 0 0 #0B1038;
 }

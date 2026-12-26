@@ -839,7 +839,7 @@ export default function AdminDashboard() {
             <button
               type="button"
               onClick={handleLogout}
-              className="text-xs bg-burgundy hover:bg-burgundy-dark px-3 py-2 rounded-lg inline-flex items-center gap-1.5 font-semibold"
+              className="text-xs bg-rose-600 hover:bg-rose-700 px-3 py-2 rounded-lg inline-flex items-center gap-1.5 font-semibold transition"
             >
               <LogOut className="w-3.5 h-3.5" /> লগআউট
             </button>

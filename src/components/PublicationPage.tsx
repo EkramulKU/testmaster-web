@@ -141,6 +141,14 @@ export default async function PublicationPage({
   const effectivePrice = hasDiscount
     ? settings.sale_price
     : settings.regular_price;
+  const discountPercent =
+    hasDiscount && settings.regular_price > 0
+      ? Math.round(
+          ((settings.regular_price - effectivePrice) / settings.regular_price) *
+            100
+        )
+      : 0;
+  const titleParts = settings.title.split(/(Analytical)/i);
 
   return (
     <>
@@ -150,53 +158,66 @@ export default async function PublicationPage({
         {focus === "home" && (
           <section
             style={{ order: -1 }}
-            className="bg-gradient-to-br from-navy-dark via-navy to-navy-light text-white py-14 sm:py-20 relative overflow-hidden"
+            className="bg-[linear-gradient(160deg,#0B1038_0%,#1B2266_100%)] text-white py-14 sm:py-20 rounded-b-[28px] shadow-xl shadow-[#0B1038]/15 relative overflow-hidden"
           >
           <div className="max-w-6xl mx-auto px-4 sm:px-6 grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
             <div className="lg:col-span-7 space-y-6">
-              <div className="inline-flex items-center gap-2 bg-gold/15 border border-gold/40 text-gold-light text-xs sm:text-sm font-semibold px-3.5 py-1.5 rounded-full">
+              <div className="inline-flex items-center gap-2 bg-white/5 border border-white/25 text-gold text-xs sm:text-sm font-semibold px-4 py-1.5 rounded-full">
                 <span>{settings.hero_badge}</span>
               </div>
 
-              <h1 className="font-serif text-4xl sm:text-5xl lg:text-6xl font-bold tracking-tight text-white leading-tight">
-                {settings.title}
+              <h1 className="text-4xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight text-white leading-tight">
+                {titleParts.map((part, idx) =>
+                  /^analytical$/i.test(part) ? (
+                    <span key={idx} className="text-gold">
+                      {part}
+                    </span>
+                  ) : (
+                    <span key={idx}>{part}</span>
+                  )
+                )}
               </h1>
 
-              <p className="text-base sm:text-lg text-slate-200 leading-relaxed max-w-2xl">
+              <p className="text-base sm:text-lg text-[#DFE2FF] leading-relaxed max-w-2xl">
                 {settings.subtitle}
               </p>
 
-              <div className="bg-white/5 border border-gold/25 rounded-xl p-4 space-y-1.5">
-                <p className="text-xs text-gold-light font-semibold uppercase tracking-wider">
+              <div className="bg-white/[0.07] border border-white/15 rounded-2xl p-4 space-y-1.5 backdrop-blur-sm">
+                <p className="text-xs text-gold font-bold uppercase tracking-wider">
                   লেখক
                 </p>
                 <p className="text-lg font-bold text-white">
                   {settings.author_name}
                 </p>
-                <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
+                <p className="text-xs sm:text-sm text-[#DFE2FF]/90 leading-relaxed">
                   {settings.author_credentials}
                 </p>
               </div>
 
               {/* Price & Stock */}
-              <div className="flex flex-wrap items-center gap-4 pt-1">
-                <div className="flex items-baseline gap-3">
-                  <span className="text-3xl sm:text-4xl font-bold text-gold-light">
+              <div className="flex flex-wrap items-center gap-3.5 pt-1">
+                <div className="flex items-center gap-3">
+                  <span className="text-3xl sm:text-4xl font-extrabold text-white">
                     {formatTaka(effectivePrice)}
                   </span>
                   {hasDiscount && (
-                    <span className="text-lg text-slate-400 line-through">
+                    <span className="text-lg text-white/60 line-through">
                       {formatTaka(settings.regular_price)}
+                    </span>
+                  )}
+                  {discountPercent > 0 && (
+                    <span className="bg-discount text-white text-xs font-extrabold px-2.5 py-1 rounded-full shadow-sm">
+                      {discountPercent}% ছাড়
                     </span>
                   )}
                 </div>
                 <span
                   className={`text-xs font-bold px-3 py-1 rounded-full border ${
                     settings.stock_status === "in_stock"
-                      ? "bg-emerald-500/15 text-emerald-300 border-emerald-400/40"
+                      ? "bg-emerald-500/20 text-emerald-300 border-emerald-400/40"
                       : settings.stock_status === "pre_order"
-                        ? "bg-amber-500/15 text-amber-300 border-amber-400/40"
-                        : "bg-red-500/15 text-red-300 border-red-400/40"
+                        ? "bg-amber-500/20 text-gold-light border-gold/40"
+                        : "bg-red-500/20 text-red-300 border-red-400/40"
                   }`}
                 >
                   {settings.stock_status === "in_stock"
@@ -211,20 +232,20 @@ export default async function PublicationPage({
               <div className="flex flex-wrap gap-3 pt-2">
                 <a
                   href="#order"
-                  className="bg-gold hover:bg-gold-light text-navy-dark font-bold px-6 py-3.5 rounded-xl shadow-lg transition inline-flex items-center gap-2 text-base"
+                  className="bg-gold hover:bg-gold-light text-gold-ink font-extrabold px-6 py-3.5 rounded-full shadow-lg shadow-black/25 active:scale-[0.97] transition inline-flex items-center gap-2 text-base"
                 >
                   <BookOpen className="w-5 h-5" />
                   এখনই অর্ডার করুন
                 </a>
                 <a
                   href="#samples"
-                  className="bg-white/10 hover:bg-white/20 border border-white/25 text-white font-semibold px-5 py-3.5 rounded-xl transition inline-flex items-center gap-2 text-sm sm:text-base"
+                  className="bg-transparent hover:bg-white/10 border-[1.5px] border-white text-white font-semibold px-5 py-3.5 rounded-full active:scale-[0.97] transition inline-flex items-center gap-2 text-sm sm:text-base"
                 >
                   নমুনা পৃষ্ঠা দেখুন
                 </a>
                 <Link
                   href="/track"
-                  className="bg-transparent hover:bg-white/10 border border-gold/40 text-gold-light font-semibold px-5 py-3.5 rounded-xl transition inline-flex items-center gap-2 text-sm sm:text-base"
+                  className="bg-white/10 hover:bg-white/20 border border-white/25 text-gold font-semibold px-5 py-3.5 rounded-full active:scale-[0.97] transition inline-flex items-center gap-2 text-sm sm:text-base"
                 >
                   <PackageSearch className="w-4 h-4" />
                   অর্ডার ট্র্যাক
@@ -235,7 +256,7 @@ export default async function PublicationPage({
             {/* Book Cover Visual */}
             <div className="lg:col-span-5 flex justify-center">
               <div className="relative max-w-[320px] sm:max-w-[350px] w-full">
-                <div className="bg-white rounded-r-xl rounded-l-sm overflow-hidden book-shadow border border-gold/40">
+                <div className="bg-[#0C1440] rounded-r-2xl rounded-l-sm overflow-hidden book-shadow border border-white/15">
                   <Image
                     src={settings.cover_image_url}
                     alt={settings.title}
@@ -247,7 +268,7 @@ export default async function PublicationPage({
                     className="w-full h-auto block"
                   />
                 </div>
-                <div className="mt-4 text-center text-xs text-slate-300">
+                <div className="mt-4 text-center text-xs text-[#DFE2FF]/80">
                   {settings.edition} • মোট {settings.total_pages} পৃষ্ঠা •{" "}
                   {settings.publisher_name}
                 </div>
@@ -285,9 +306,9 @@ export default async function PublicationPage({
                   ].map((point) => (
                     <div
                       key={point}
-                      className="flex items-start gap-2.5 bg-white p-3.5 rounded-xl border border-gold/25"
+                      className="flex items-start gap-2.5 bg-white p-4 rounded-2xl shadow-tile border border-[#DFE1F0]/70"
                     >
-                      <CheckCircle2 className="w-5 h-5 text-burgundy shrink-0 mt-0.5" />
+                      <CheckCircle2 className="w-5 h-5 text-cobalt shrink-0 mt-0.5" />
                       <span className="text-sm text-navy font-medium">
                         {point}
                       </span>
@@ -296,14 +317,14 @@ export default async function PublicationPage({
                 </div>
               </div>
 
-              <div className="lg:col-span-5 bg-white rounded-2xl border border-gold/30 p-6 shadow-sm space-y-5">
+              <div className="lg:col-span-5 bg-white rounded-2xl border border-[#DFE1F0]/80 p-6 shadow-card space-y-5">
                 <div className="flex items-center gap-3 border-b border-slate-100 pb-4">
-                  <div className="w-10 h-10 rounded-xl bg-navy text-gold-light flex items-center justify-center">
+                  <div className="w-10 h-10 rounded-xl bg-navy-dark text-gold flex items-center justify-center">
                     <Award className="w-5 h-5" />
                   </div>
                   <div>
                     <h3 className="font-bold text-navy">বইয়ের সংক্ষিপ্ত তথ্য</h3>
-                    <p className="text-xs text-slate-500">
+                    <p className="text-xs text-muted">
                       {settings.publisher_name} পাবলিকেশন
                     </p>
                   </div>
@@ -311,42 +332,42 @@ export default async function PublicationPage({
 
                 <dl className="space-y-3 text-sm">
                   <div className="flex justify-between gap-4 border-b border-slate-100 pb-2">
-                    <dt className="text-slate-500">বইয়ের নাম</dt>
+                    <dt className="text-muted">বইয়ের নাম</dt>
                     <dd className="font-semibold text-navy text-right">
                       {settings.title}
                     </dd>
                   </div>
                   <div className="flex justify-between gap-4 border-b border-slate-100 pb-2">
-                    <dt className="text-slate-500">সংস্করণ</dt>
+                    <dt className="text-muted">সংস্করণ</dt>
                     <dd className="font-semibold text-navy text-right">
                       {settings.edition}
                     </dd>
                   </div>
                   <div className="flex justify-between gap-4 border-b border-slate-100 pb-2">
-                    <dt className="text-slate-500">মোট পৃষ্ঠা</dt>
+                    <dt className="text-muted">মোট পৃষ্ঠা</dt>
                     <dd className="font-semibold text-navy text-right">
                       {settings.total_pages} পৃষ্ঠা
                     </dd>
                   </div>
                   <div className="flex justify-between gap-4 border-b border-slate-100 pb-2">
-                    <dt className="text-slate-500">মুদ্রিত মূল্য</dt>
-                    <dd className="font-semibold text-navy text-right">
+                    <dt className="text-muted">মুদ্রিত মূল্য</dt>
+                    <dd className="font-bold text-cobalt text-right">
                       {formatTaka(settings.regular_price)}
                     </dd>
                   </div>
                   <div className="flex justify-between gap-4">
-                    <dt className="text-slate-500">প্রকাশক</dt>
+                    <dt className="text-muted">প্রকাশক</dt>
                     <dd className="font-semibold text-navy text-right">
                       {settings.publisher_name}
                     </dd>
                   </div>
                 </dl>
 
-                <div className="bg-cream rounded-xl p-4 border border-gold/25">
-                  <div className="flex items-center gap-2 text-xs font-bold text-burgundy uppercase mb-1.5">
+                <div className="bg-cream rounded-xl p-4 border border-[#DFE1F0]">
+                  <div className="flex items-center gap-2 text-xs font-bold text-cobalt uppercase mb-1.5">
                     <Users className="w-4 h-4" /> গবেষণা পর্ষদ (Research Team)
                   </div>
-                  <p className="text-xs text-slate-700 leading-relaxed">
+                  <p className="text-xs text-muted leading-relaxed">
                     {settings.research_team
                       .split(/\s*(?:•|\r?\n)\s*/)
                       .filter(Boolean)
@@ -362,11 +383,11 @@ export default async function PublicationPage({
         <section
           id="contents"
           style={{ order: sectionOrder("contents") }}
-          className="py-16 bg-white border-t border-gold/20"
+          className="py-16 bg-cream"
         >
           <div className="max-w-6xl mx-auto px-4 sm:px-6">
             <div className="text-center max-w-2xl mx-auto mb-10">
-              <span className="inline-block text-xs font-semibold tracking-wider uppercase text-navy bg-gold/20 px-3 py-1 rounded-full mb-3">
+              <span className="inline-block text-xs font-bold tracking-wider uppercase text-cobalt bg-cobalt/10 px-3.5 py-1 rounded-full mb-3">
                 ৭টি সমৃদ্ধ অধ্যায়
               </span>
               <h2 className="text-2xl sm:text-3xl font-bold text-navy">
@@ -378,19 +399,19 @@ export default async function PublicationPage({
               {BOOK_PARTS.map((item) => (
                 <div
                   key={item.part}
-                  className="bg-cream rounded-xl p-5 border border-gold/30 hover:border-gold transition flex flex-col justify-between"
+                  className="bg-white rounded-2xl p-5 border border-[#DFE1F0]/80 shadow-tile hover:border-cobalt/40 transition flex flex-col justify-between"
                 >
                   <div>
                     <div className="flex items-center justify-between gap-2 mb-2">
-                      <span className="text-xs font-bold tracking-wider uppercase px-2.5 py-0.5 rounded bg-navy text-gold-light">
+                      <span className="text-xs font-bold tracking-wider uppercase px-2.5 py-0.5 rounded-md bg-navy-dark text-gold">
                         {item.part}
                       </span>
-                      <span className="text-xs font-semibold text-burgundy">
+                      <span className="text-xs font-bold text-cobalt">
                         {item.page}
                       </span>
                     </div>
                     <h3 className="font-bold text-navy text-lg">{item.title}</h3>
-                    <p className="text-sm text-slate-600 mt-1.5 leading-relaxed">
+                    <p className="text-sm text-muted mt-1.5 leading-relaxed">
                       {item.topics}
                     </p>
                   </div>
@@ -444,20 +465,20 @@ export default async function PublicationPage({
       </main>
 
       {/* FOOTER */}
-      <footer className="bg-navy-dark text-slate-300 border-t border-gold/30 py-12">
+      <footer className="bg-navy-dark text-[#DFE2FF] rounded-t-[28px] py-12">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 grid grid-cols-1 md:grid-cols-3 gap-8">
           <div>
-            <h3 className="font-serif text-xl font-bold text-white tracking-wider">
-              {settings.publisher_name.toUpperCase()}
+            <h3 className="text-xl font-extrabold text-white tracking-tight">
+              Test<span className="text-gold">Master</span>
             </h3>
-            <p className="text-sm text-slate-400 mt-2 leading-relaxed">
+            <p className="text-sm text-[#DFE2FF]/75 mt-2 leading-relaxed">
               ব্যাংক ও প্রতিযোগিতামূলক পরীক্ষার মানসম্মত প্রস্তুতির নির্ভরযোগ্য
               প্রকাশনী।
             </p>
           </div>
 
           <div className="space-y-2 text-sm">
-            <h4 className="font-bold text-gold-light mb-2">যোগাযোগ</h4>
+            <h4 className="font-bold text-gold mb-2">যোগাযোগ</h4>
             <p className="flex items-start gap-2">
               <MapPin className="w-4 h-4 text-gold shrink-0 mt-0.5" />
               <span>{settings.publisher_address}</span>
@@ -472,14 +493,14 @@ export default async function PublicationPage({
           </div>
 
           <div className="space-y-2 text-sm">
-            <h4 className="font-bold text-gold-light mb-2">যুক্ত থাকুন</h4>
+            <h4 className="font-bold text-gold mb-2">যুক্ত থাকুন</h4>
             <div className="flex flex-wrap gap-2">
               {settings.facebook_page_url && (
                 <a
                   href={settings.facebook_page_url}
                   target="_blank"
                   rel="noreferrer"
-                  className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-gold hover:text-navy-dark transition text-xs font-semibold"
+                  className="px-3.5 py-1.5 rounded-full bg-white/10 hover:bg-gold hover:text-gold-ink transition text-xs font-bold"
                 >
                   ফেসবুক পেজ
                 </a>
@@ -489,7 +510,7 @@ export default async function PublicationPage({
                   href={settings.facebook_group_url}
                   target="_blank"
                   rel="noreferrer"
-                  className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-gold hover:text-navy-dark transition text-xs font-semibold"
+                  className="px-3.5 py-1.5 rounded-full bg-white/10 hover:bg-gold hover:text-gold-ink transition text-xs font-bold"
                 >
                   ফেসবুক গ্রুপ
                 </a>
@@ -499,23 +520,23 @@ export default async function PublicationPage({
                   href={settings.telegram_url}
                   target="_blank"
                   rel="noreferrer"
-                  className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-gold hover:text-navy-dark transition text-xs font-semibold inline-flex items-center gap-1"
+                  className="px-3.5 py-1.5 rounded-full bg-white/10 hover:bg-gold hover:text-gold-ink transition text-xs font-bold inline-flex items-center gap-1"
                 >
                   <Send className="w-3.5 h-3.5" /> টেলিগ্রাম গ্রুপ
                 </a>
               )}
             </div>
-            <div className="pt-3 flex gap-4 text-xs text-slate-400">
-              <Link href="/team" className="hover:text-gold-light underline">
+            <div className="pt-3 flex gap-4 text-xs text-gold">
+              <Link href="/team" className="hover:underline">
                 লেখক পরিচিতি
               </Link>
-              <Link href="/track" className="hover:text-gold-light underline">
+              <Link href="/track" className="hover:underline">
                 অর্ডার ট্র্যাক করুন
               </Link>
             </div>
           </div>
         </div>
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 mt-8 pt-6 border-t border-white/10 text-center text-xs text-slate-500">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 mt-8 pt-6 border-t border-white/10 text-center text-xs text-[#DFE2FF]/60">
           © {new Date().getFullYear()} {settings.publisher_name} Publication.
           সর্বস্বত্ব সংরক্ষিত।
         </div>

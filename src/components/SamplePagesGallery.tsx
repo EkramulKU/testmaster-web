@@ -70,36 +70,36 @@ export default function SamplePagesGallery({
   return (
     <section
       id="samples"
-      className="py-16 sm:py-20 bg-gradient-to-b from-white via-cream/60 to-white border-y border-gold/20"
+      className="py-16 sm:py-20 bg-cream"
     >
       <div className="max-w-6xl mx-auto px-4 sm:px-6">
         <div className="text-center max-w-2xl mx-auto mb-10">
-          <span className="inline-flex items-center gap-1.5 text-xs font-semibold tracking-wider uppercase text-burgundy bg-burgundy/10 px-3 py-1 rounded-full mb-3">
+          <span className="inline-flex items-center gap-1.5 text-xs font-bold tracking-wider uppercase text-cobalt bg-cobalt/10 px-3.5 py-1 rounded-full mb-3">
             <Sparkles className="w-3.5 h-3.5" />
             বইয়ের ভেতরের অংশ
           </span>
           <h2 className="text-2xl sm:text-3xl font-bold text-navy">
             নমুনা পৃষ্ঠা ঘুরে দেখুন
           </h2>
-          <p className="text-slate-600 mt-2 text-sm sm:text-base">
+          <p className="text-muted mt-2 text-sm sm:text-base">
             বইয়ের কভারে ক্লিক করে সরাসরি ভেতরের নমুনা পৃষ্ঠাগুলো পড়ুন।
           </p>
         </div>
 
         {samples.length === 0 ? (
-          <div className="bg-cream border border-dashed border-gold/50 rounded-2xl p-10 text-center max-w-2xl mx-auto">
-            <FileText className="w-12 h-12 text-gold mx-auto mb-3" />
+          <div className="bg-white border border-dashed border-[#B9BDE0] rounded-2xl p-10 text-center max-w-2xl mx-auto shadow-tile">
+            <FileText className="w-12 h-12 text-cobalt mx-auto mb-3" />
             <h3 className="font-bold text-navy text-lg">
               নমুনা PDF শীঘ্রই যুক্ত করা হবে
             </h3>
-            <p className="text-sm text-slate-600 mt-1">
+            <p className="text-sm text-muted mt-1">
               অ্যাডমিন প্যানেলের “নমুনা PDF” ট্যাব থেকে PDF যোগ করা যাবে।
             </p>
           </div>
         ) : (
-          <div className="relative overflow-hidden rounded-3xl border border-gold/30 bg-white shadow-xl shadow-navy/5 max-w-4xl mx-auto">
-            <div className="pointer-events-none absolute -top-24 -left-24 h-72 w-72 rounded-full bg-gold/15 blur-3xl" />
-            <div className="pointer-events-none absolute -bottom-24 -right-24 h-72 w-72 rounded-full bg-navy/10 blur-3xl" />
+          <div className="relative overflow-hidden rounded-3xl border border-[#DFE1F0]/80 bg-white shadow-card max-w-4xl mx-auto">
+            <div className="pointer-events-none absolute -top-24 -left-24 h-72 w-72 rounded-full bg-cobalt/10 blur-3xl" />
+            <div className="pointer-events-none absolute -bottom-24 -right-24 h-72 w-72 rounded-full bg-gold/15 blur-3xl" />
 
             <div className="relative flex flex-col md:flex-row items-center justify-center gap-8 md:gap-12 p-8 sm:p-12">
               {/* 3D Hardcover Book Preview */}
@@ -175,9 +175,9 @@ export default function SamplePagesGallery({
                   <button
                     type="button"
                     onClick={() => setModalOpen(true)}
-                    className="inline-flex items-center justify-center gap-2 rounded-xl bg-navy hover:bg-navy-light px-6 py-3 text-sm font-bold text-white shadow-lg shadow-navy/20 transition"
+                    className="inline-flex items-center justify-center gap-2 rounded-full bg-gold hover:bg-gold-light px-6 py-3 text-sm font-extrabold text-gold-ink shadow-md shadow-gold/25 active:scale-[0.97] transition"
                   >
-                    <BookOpen className="h-4 w-4 text-gold-light" />
+                    <BookOpen className="h-4 w-4" />
                     নমুনা পড়ুন
                   </button>
 
@@ -185,7 +185,7 @@ export default function SamplePagesGallery({
                     <Link
                       href="/api/public/samples/merged?download=1"
                       download
-                      className="inline-flex items-center justify-center gap-2 rounded-xl border border-gold bg-gold/10 hover:bg-gold/20 px-5 py-3 text-sm font-bold text-navy transition"
+                      className="inline-flex items-center justify-center gap-2 rounded-full border-[1.5px] border-cobalt text-cobalt hover:bg-cobalt hover:text-white px-5 py-3 text-sm font-bold active:scale-[0.97] transition"
                     >
                       <Download className="h-4 w-4" />
                       PDF ডাউনলোড
@@ -237,7 +237,7 @@ export default function SamplePagesGallery({
                 <button
                   type="button"
                   onClick={() => setModalOpen(false)}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-white/10 hover:bg-burgundy px-3 py-1.5 text-xs font-bold text-white transition"
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-white/10 hover:bg-rose-600 px-3 py-1.5 text-xs font-bold text-white transition"
                   aria-label="বন্ধ করুন"
                 >
                   <X className="h-4 w-4" />

@@ -107,7 +107,7 @@ export default function TrackOrderClient() {
 
       <form
         onSubmit={handleSubmit}
-        className="bg-white rounded-2xl border border-gold/30 p-5 sm:p-6 shadow-md space-y-4"
+        className="bg-white rounded-2xl border border-[#DFE1F0] p-5 sm:p-6 shadow-card space-y-4"
       >
         <div className="grid gap-3 sm:grid-cols-2">
           <input
@@ -131,7 +131,7 @@ export default function TrackOrderClient() {
           <button
             type="submit"
             disabled={loading}
-            className="bg-gold hover:bg-gold-light text-navy-dark font-bold px-6 py-3 rounded-xl inline-flex items-center justify-center gap-2 transition"
+            className="bg-gold hover:bg-gold-light text-gold-ink font-extrabold px-6 py-3 rounded-full inline-flex items-center justify-center gap-2 active:scale-[0.97] transition"
           >
             {loading ? (
               <Loader2 className="w-5 h-5 animate-spin" />
@@ -150,11 +150,11 @@ export default function TrackOrderClient() {
       </form>
 
       {result && (
-        <div className="mt-8 bg-white rounded-2xl border border-gold/30 shadow-lg overflow-hidden">
+        <div className="mt-8 bg-white rounded-2xl border border-[#DFE1F0] shadow-card overflow-hidden">
           {/* Header */}
-          <div className="bg-navy text-white p-6 flex flex-wrap items-center justify-between gap-4">
+          <div className="bg-[linear-gradient(160deg,#0B1038_0%,#1B2266_100%)] text-white p-6 flex flex-wrap items-center justify-between gap-4">
             <div>
-              <span className="text-xs text-gold-light uppercase tracking-wider">
+              <span className="text-xs text-gold font-bold uppercase tracking-wider">
                 ট্র্যাকিং কোড
               </span>
               <h2 className="text-2xl font-mono font-bold">

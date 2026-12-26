@@ -135,17 +135,17 @@ export default function OrderSection({ settings }: { settings: BookSettings }) {
   return (
     <section
       id="order"
-      className="py-16 sm:py-20 bg-navy text-white relative overflow-hidden"
+      className="py-16 sm:py-20 bg-[linear-gradient(160deg,#0B1038_0%,#1B2266_100%)] text-white relative overflow-hidden"
     >
       <div className="max-w-5xl mx-auto px-4 sm:px-6 relative z-10">
         <div className="text-center max-w-2xl mx-auto mb-10">
-          <span className="inline-block text-xs font-semibold tracking-wider uppercase text-gold-light bg-gold/15 border border-gold/40 px-3 py-1 rounded-full mb-3">
+          <span className="inline-block text-xs font-bold tracking-wider uppercase text-gold bg-white/10 border border-white/25 px-3.5 py-1 rounded-full mb-3">
             সরাসরি প্রকাশনী থেকে অর্ডার
           </span>
           <h2 className="text-2xl sm:text-3xl font-bold">
             {settings.title} বইটি অর্ডার করুন
           </h2>
-          <p className="text-slate-300 mt-2 text-sm sm:text-base">
+          <p className="text-[#DFE2FF]/85 mt-2 text-sm sm:text-base">
             কোনো পেমেন্ট গেটওয়ে ঝামেলা নেই — বিকাশ সেন্ড মানি অথবা ক্যাশ অন
             ডেলিভারিতে সহজেই অর্ডার করুন।
           </p>
@@ -212,7 +212,7 @@ export default function OrderSection({ settings }: { settings: BookSettings }) {
             <div className="mt-6 flex flex-col sm:flex-row gap-3">
               <Link
                 href={`/track?code=${encodeURIComponent(createdOrder.tracking_code)}`}
-                className="flex-1 bg-gold hover:bg-gold-light text-navy-dark font-bold py-3 px-4 rounded-xl inline-flex items-center justify-center gap-2 transition"
+                className="flex-1 bg-gold hover:bg-gold-light text-gold-ink font-extrabold py-3 px-4 rounded-full inline-flex items-center justify-center gap-2 transition"
               >
                 <PackageSearch className="w-5 h-5" />
                 অর্ডার ট্র্যাক করুন
@@ -387,15 +387,15 @@ export default function OrderSection({ settings }: { settings: BookSettings }) {
                 অর্ডার সারাংশ ও পেমেন্ট
               </h3>
 
-              <div className="bg-cream rounded-xl p-4 space-y-2 text-sm border border-gold/30">
+              <div className="bg-cream rounded-xl p-4 space-y-2 text-sm border border-[#DFE1F0]">
                 <div className="flex justify-between">
-                  <span className="text-slate-600">
+                  <span className="text-muted">
                     {settings.title} × {quantity}
                   </span>
                   <span className="font-semibold">{formatTaka(subtotal)}</span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-slate-600">
+                  <span className="text-muted">
                     ডেলিভারি চার্জ (
                     {deliveryZone === "inside_dhaka"
                       ? "ঢাকার ভেতরে"
@@ -406,9 +406,9 @@ export default function OrderSection({ settings }: { settings: BookSettings }) {
                     {formatTaka(deliveryCharge)}
                   </span>
                 </div>
-                <div className="border-t border-gold/30 pt-2 flex justify-between text-base font-bold text-navy">
+                <div className="border-t border-[#DFE1F0] pt-2 flex justify-between text-base font-bold text-navy">
                   <span>সর্বমোট পরিশোধযোগ্য</span>
-                  <span className="text-burgundy text-lg">
+                  <span className="text-cobalt text-lg font-extrabold">
                     {formatTaka(totalAmount)}
                   </span>
                 </div>
@@ -538,7 +538,7 @@ export default function OrderSection({ settings }: { settings: BookSettings }) {
               <button
                 type="submit"
                 disabled={submitting}
-                className="w-full bg-gold hover:bg-gold-light disabled:opacity-60 text-navy-dark font-bold py-3.5 px-6 rounded-xl shadow-lg transition flex items-center justify-center gap-2 text-base"
+                className="w-full bg-gold hover:bg-gold-light disabled:opacity-60 text-gold-ink font-extrabold py-3.5 px-6 rounded-full shadow-lg active:scale-[0.98] transition flex items-center justify-center gap-2 text-base"
               >
                 {submitting ? (
                   <>
